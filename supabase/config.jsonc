@@ -459,7 +459,8 @@
     "submit-checkin": { "verify_jwt": false },
     "get-id-url": { "verify_jwt": false },
     "purge-expired-ids": { "verify_jwt": false },
-    "import-booking": { "verify_jwt": false }
+    "import-booking": { "verify_jwt": false },
+    "availability": { "verify_jwt": false }
   },
   "edge_runtime": {
     "enabled": true,
