@@ -5,11 +5,12 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "npm run build:guest && npm run build:host",
+    "build": "npm run build:guest && npm run build:host && npm run build:site",
     "lint": "oxlint",
     "preview": "vite preview",
     "build:guest": "tsc -b && vite build --mode guest",
-    "build:host": "tsc -b && vite build --mode host"
+    "build:host": "tsc -b && vite build --mode host",
+    "build:site": "tsc -b && vite build --mode site && node scripts/prerender-site.mjs"
   },
   "dependencies": {
     "@fontsource-variable/bricolage-grotesque": "^5.3.2",

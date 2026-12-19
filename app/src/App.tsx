@@ -11,18 +11,23 @@ import { RulesStep } from './guest/RulesStep'
 import { SessionProvider } from './guest/session'
 import { Welcome } from './guest/Welcome'
 
-// Two sites are built from this app (see vite.config.ts):
+// Three sites are built from this app (see vite.config.ts):
 //   `vite build --mode guest` -> checkin.worlicottage.com, guest pages only
 //   `vite build --mode host`  -> host.worlicottage.com, host pages only
-// Any other mode (local dev, tests) serves both.
-// MODE is replaced at build time, so the other site's code is left out of the bundle.
-const guestSite = import.meta.env.MODE !== 'host'
-const hostSite = import.meta.env.MODE !== 'guest'
+//   `vite build --mode site`  -> worlicottage.com, the showcase site only
+// Any other mode (local dev, tests) serves all three, with the showcase at /site.
+// MODE is replaced at build time, so the other sites' code is left out of the bundle.
+const showcaseOnly = import.meta.env.MODE === 'site'
+const guestSite = import.meta.env.MODE !== 'host' && !showcaseOnly
+const hostSite = import.meta.env.MODE !== 'guest' && !showcaseOnly
 
-// Separate download, so guests don't fetch the host dashboard.
+// Separate downloads, so guests don't fetch the host dashboard or the showcase.
 const HostApp = hostSite ? lazy(() => import('./host/HostApp')) : () => null
+const showcase = showcaseOnly || (guestSite && hostSite)
+const SiteApp = showcase ? lazy(() => import('./site/SiteApp')) : () => null
 
 export default function App() {
+  if (showcaseOnly) return <Suspense fallback={null}><SiteApp /></Suspense>
   return (
     <BrowserRouter>
       <ToastProvider>
@@ -40,6 +45,7 @@ export default function App() {
                 <Route path="*" element={null} />
               </Route>
               <Route path="/privacy" element={<Privacy />} />
+              {showcase && <Route path="/site" element={<Suspense fallback={null}><SiteApp /></Suspense>} />}
               {hostSite && <Route path="/host/*" element={<Suspense fallback={null}><HostApp /></Suspense>} />}
               <Route path="*" element={<Navigate to="/" replace />} />
             </Routes>

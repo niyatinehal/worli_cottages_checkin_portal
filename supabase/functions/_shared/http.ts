@@ -7,8 +7,10 @@ export class HttpError extends Error {
   }
 }
 
-// Guest site, host site, and local dev.
+// Guest site, host site, showcase site, and local dev.
 const allowedOrigins = [
+  Deno.env.get('MAIN_SITE_URL') ?? 'https://worlicottage.com',
+  'https://www.worlicottage.com',
   Deno.env.get('SITE_URL') ?? 'https://checkin.worlicottage.com',
   Deno.env.get('HOST_SITE_URL') ?? 'https://host.worlicottage.com',
   'http://localhost:5173',
