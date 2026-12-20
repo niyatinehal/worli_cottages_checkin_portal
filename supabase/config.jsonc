@@ -282,14 +282,13 @@
       //   "sender_name": "Admin"
       // },
 
-      // Host sign-in email. Applies to the local Supabase here; on the live project paste the same
-      // subject and file into Authentication > Emails > Magic Link (needs custom SMTP).
-      "template": {
-        "magic_link": {
-          "subject": "Your Worli Cottage sign-in link",
-          "content_path": "./supabase/templates/magic_link.html"
-        }
-      },
+      // Uncomment to customize email template
+      // "template": {
+      //   "invite": {
+      //     "subject": "You have been invited",
+      //     "content_path": "./supabase/templates/invite.html"
+      //   }
+      // },
 
       // Uncomment to customize notification email template
       // "notification": {
