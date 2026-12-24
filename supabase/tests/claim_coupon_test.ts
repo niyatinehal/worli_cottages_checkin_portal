@@ -3,6 +3,11 @@
 //   npx deno test -A --config supabase/functions/deno.json supabase/tests/claim_coupon_test.ts
 import { dateText, messageText } from '../functions/claim-coupon/claim.ts'
 
+// These load the database client, which reads its settings straight away.
+Deno.env.set('SUPABASE_URL', 'http://127.0.0.1:9')
+Deno.env.set('SERVICE_ROLE_KEY', 'fake')
+const { usualPrice } = await import('../functions/claim-coupon/alert.ts')
+
 const day = (n: number) => new Date(Date.now() + 5.5 * 3600_000 + n * 86_400_000).toISOString().slice(0, 10)
 const equal = (got: unknown, want: unknown) => {
   if (JSON.stringify(got) !== JSON.stringify(want)) throw new Error(`wanted ${JSON.stringify(want)}, got ${JSON.stringify(got)}`)
@@ -14,6 +19,12 @@ Deno.test('dates and message read naturally', () => {
   equal(dateText('2026-12-30', '2027-01-02'), '30 Dec 2026 – 2 Jan 2027')
   equal(messageText('TEST30', 'TEST30-7F2K', { check_in: '2027-01-19', check_out: '2027-01-21', guests: 6 }),
     'Hi! I have coupon code TEST30 (ref TEST30-7F2K). Dates: 19–21 Jan 2027, 6 guests. Could you send me the special offer?')
+})
+
+Deno.test('usual price: weekday and weekend nights plus cleaning', () => {
+  const prices = { weekday_price: 100, weekend_price: 150, cleaning_fee: 20 }
+  equal(usualPrice(prices, { check_in: '2027-01-19', check_out: '2027-01-21' }), 220) // Tue, Wed
+  equal(usualPrice(prices, { check_in: '2027-01-21', check_out: '2027-01-25' }), 520) // Thu, Fri, Sat, Sun
 })
 
 Deno.test('claim-coupon', async (t) => {
@@ -33,6 +44,11 @@ Deno.test('claim-coupon', async (t) => {
   const claims: any[] = []
   const hits = new Map<string, number>()
   let clashes = 0
+  // deno-lint-ignore no-explicit-any
+  const alerts: any[] = []
+  // deno-lint-ignore no-explicit-any
+  let prices: any[] = []
+  let discord = 204
   const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
   const fake = Deno.serve({ port: 0, hostname: '127.0.0.1', onListen() {} }, async (req) => {
     const { pathname, searchParams: q } = new URL(req.url)
@@ -43,6 +59,11 @@ Deno.test('claim-coupon', async (t) => {
       hits.set(p_key, (hits.get(p_key) ?? 0) + 1)
       return json(hits.get(p_key)! <= p_max)
     }
+    if (pathname === '/discord') {
+      alerts.push(await req.json())
+      return new Response(null, { status: discord })
+    }
+    if (pathname === '/rest/v1/stay_prices') return json(prices)
     if (pathname === '/rest/v1/coupons') return json(coupons.filter((c) => (q.has('on_site') ? c.on_site : c.code === eq('code'))))
     if (pathname === '/rest/v1/coupon_claims' && req.method === 'POST') {
       if (clashes-- > 0) return json({ code: '23505', message: 'duplicate' }, 409)
@@ -59,7 +80,7 @@ Deno.test('claim-coupon', async (t) => {
     probe.close()
     const child = new Deno.Command(Deno.execPath(), {
       args: ['run', '-A', '--config', `${root}deno.json`, `${root}${name}/index.ts`], stdout: 'null', stderr: 'null',
-      env: { DENO_SERVE_ADDRESS: `tcp:127.0.0.1:${port}`, SUPABASE_URL: `http://127.0.0.1:${fake.addr.port}`, SERVICE_ROLE_KEY: 'fake', GUEST_TOKEN_SECRET: 'fake' },
+      env: { DENO_SERVE_ADDRESS: `tcp:127.0.0.1:${port}`, SUPABASE_URL: `http://127.0.0.1:${fake.addr.port}`, SERVICE_ROLE_KEY: 'fake', GUEST_TOKEN_SECRET: 'fake', DISCORD_WEBHOOK_URL: `http://127.0.0.1:${fake.addr.port}/discord` },
     }).spawn()
     const url = `http://127.0.0.1:${port}/`
     for (let i = 0; ; i++) {
@@ -149,6 +170,32 @@ Deno.test('claim-coupon', async (t) => {
       const blocked = await claim({}, '198.51.100.1')
       equal([blocked.status, blocked.body.message], [429, 'Too many tries. Please wait 60 minutes and try again.'])
       equal((await claim({}, '198.51.100.2')).status, 200)
+    })
+    await t.step('the host is told on Discord, with the offer worked out', async () => {
+      const sent = async (body: object) => {
+        const { status, body: { reference } } = await claim(body)
+        equal(status, 200)
+        // Alerts go out after the reply, so earlier ones may still be arriving.
+        const own = () => alerts.filter((a) => a.content.includes(reference))
+        for (let i = 0; i < 50 && !own().length; i++) await new Promise((r) => setTimeout(r, 20))
+        equal(own().length, 1)
+        equal(own()[0].allowed_mentions, { parse: [] })
+        return [own()[0].content as string, reference as string]
+      }
+      const [without] = await sent({})
+      equal(without.includes('Save your prices'), true)
+      prices = [{ weekday_price: 50000, weekend_price: 50000, cleaning_fee: 0 }]
+      const [text, reference] = await sent({})
+      for (const part of [`New coupon claim: ${reference}`, '2 nights · 6 guests · 30% off', 'Special Offer of ₹70,000', 'Usual price: ₹1,00,000\nYour price: ₹70,000 (you save ₹30,000)']) {
+        if (!text.includes(part)) throw new Error(`missing ${part} in ${text}`)
+      }
+      equal(text.length < 2000, true) // Discord's limit
+      // Refused codes send nothing, and a Discord failure doesn't reach the guest.
+      await refused({ code: 'NOPE99' }, 'invalid_code')
+      await new Promise((r) => setTimeout(r, 100))
+      equal(alerts.some((a) => a.content.includes('NOPE99')), false)
+      discord = 500
+      await sent({})
     })
     await t.step('the site gets only the coupon chosen for it, and only while it can be used', async () => {
       const shown = async () => (await (await fetch(site.url, { method: 'POST', body: '{}' })).json()).coupon

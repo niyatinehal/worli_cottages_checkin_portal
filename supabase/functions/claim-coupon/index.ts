@@ -2,6 +2,7 @@
 import { z } from '../_shared/deps.ts'
 import { serve } from '../_shared/http.ts'
 import { clientIp, db, hash, rateLimit, todayIST } from '../_shared/server.ts'
+import { alertHost } from './alert.ts'
 import { airbnbUrl, checkCoupon, checkDates, messageText, newReference } from './claim.ts'
 import { bookedCount, findCoupon } from './coupons.ts'
 
@@ -33,6 +34,9 @@ serve(schema, async ({ code, ...stay }, req) => {
     // 23505: that reference is taken, so draw another.
     if (error?.code === '23505' && attempt < 5) continue
     if (error) throw new Error(error.message)
+    // Carries on after the reply, so the guest doesn't wait for Discord.
+    const alert = alertHost(reference, coupon.discount_percent, stay)
+    ;(globalThis as { EdgeRuntime?: { waitUntil(p: Promise<unknown>): void } }).EdgeRuntime?.waitUntil(alert)
     return {
       reference,
       discount_percent: coupon.discount_percent,
