@@ -6,6 +6,8 @@ import { BookingForm } from './BookingForm'
 import {
   checkinLink, guestCountText, guestName, idCount, loadBookings, loadImportProblems, pagesOf, phoneOf, reminderLink, statusLabels, stayText, type HostBooking, type HostGuest, type ImportProblem,
 } from './bookings'
+import { CopyButton } from './CopyButton'
+import { CouponsTab } from './CouponsTab'
 import { IdViewer } from './IdViewer'
 import { supabase } from './supabase'
 
@@ -13,6 +15,7 @@ type Form = { booking: HostBooking | null }
 
 export function Dashboard({ email }: { email: string }) {
   const [when, setWhen] = useState<'upcoming' | 'past'>('upcoming')
+  const [coupons, setCoupons] = useState(false)
   const [bookings, setBookings] = useState<HostBooking[]>()
   const [problems, setProblems] = useState<ImportProblem[]>([])
   const [failed, setFailed] = useState(false)
@@ -79,28 +82,30 @@ export function Dashboard({ email }: { email: string }) {
           <button type="button" className="btn btn-line btn-sm" onClick={() => supabase.auth.signOut()}>Sign out</button></span>
       </div>
       <div className="host-head">
-        <div className="stack-sm"><span className="eyebrow">Host dashboard</span><h1 className="h1">{when === 'upcoming' ? 'Upcoming check-ins' : 'Past stays'}</h1></div>
-        <button type="button" className="btn btn-primary" onClick={() => setForm({ booking: null })}>Add booking</button>
+        <div className="stack-sm"><span className="eyebrow">Host dashboard</span><h1 className="h1">{coupons ? 'Coupons' : when === 'upcoming' ? 'Upcoming check-ins' : 'Past stays'}</h1></div>
+        {!coupons && <button type="button" className="btn btn-primary" onClick={() => setForm({ booking: null })}>Add booking</button>}
       </div>
 
-      {when === 'upcoming' && <div className="stats">{stats.map(([n, label]) => <div className="stat" key={label}><b>{bookings ? n : '–'}</b><span>{label}</span></div>)}</div>}
-      {when === 'upcoming' && toConfirm > 0 && (
+      {!coupons && when === 'upcoming' && <div className="stats">{stats.map(([n, label]) => <div className="stat" key={label}><b>{bookings ? n : '–'}</b><span>{label}</span></div>)}</div>}
+      {!coupons && when === 'upcoming' && toConfirm > 0 && (
         <div className="note"><strong>{toConfirm === 1 ? '1 booking to confirm' : `${toConfirm} bookings to confirm`}</strong>
           <span>A guest started check-in with a code that isn't on your list. Open it, compare it with Airbnb, then confirm.</span></div>
       )}
 
-      {problems.map((p) => (
+      {!coupons && problems.map((p) => (
         <div className="note" key={p.id}><strong>Couldn't read an Airbnb email</strong><span>{p.reason}</span><span className="hint">"{p.subject}"</span>
           <button type="button" className="btn btn-line btn-sm" style={{ alignSelf: 'flex-start', marginTop: 6 }}
             onClick={() => act(supabase.from('import_problems').update({ dismissed_at: new Date().toISOString() }).eq('id', p.id), 'Dismissed')}>Dismiss</button></div>
       ))}
 
-      <div className="tabs" role="group" aria-label="Which bookings">
+      <div className="tabs" role="group" aria-label="Sections">
         {(['upcoming', 'past'] as const).map((w) => (
-          <button key={w} type="button" aria-pressed={when === w} onClick={() => { if (w !== when) { setBookings(undefined); setWhen(w) } }}>{w === 'upcoming' ? 'Upcoming' : 'Past'}</button>
+          <button key={w} type="button" aria-pressed={!coupons && when === w} onClick={() => { setCoupons(false); if (w !== when) { setBookings(undefined); setWhen(w) } }}>{w === 'upcoming' ? 'Upcoming' : 'Past'}</button>
         ))}
+        <button type="button" aria-pressed={coupons} onClick={() => setCoupons(true)}>Coupons</button>
       </div>
 
+      {coupons ? <CouponsTab /> : <>
       {failed && <p className="err" role="alert">Couldn't load bookings. <button type="button" className="linkbtn" onClick={refresh}>Try again</button></p>}
       <div className="host-body">
         <div className="tablebox" tabIndex={0} role="region" aria-label="Bookings">
@@ -129,6 +134,7 @@ export function Dashboard({ email }: { email: string }) {
         )}
       </div>
       <GuestMessage />
+      </>}
       {form && <BookingForm booking={form.booking} onClose={() => setForm(null)}
         onSaved={(id, message) => { setForm(null); setSelectedId(id); toast(message); void refresh() }} />}
       {viewing && <IdViewer guest={viewing} onClose={() => setViewing(null)} />}
@@ -204,12 +210,6 @@ function Details({ booking: b, onEdit, onView, act }: {
       {submitted && b.status !== 'cancelled' && <button type="button" className="btn btn-line btn-sm" onClick={reopen}>Let guest redo check-in</button>}
     </div>
   </>
-}
-
-function CopyButton({ text, label }: { text: string; label: string }) {
-  const toast = useToast()
-  const copy = () => navigator.clipboard.writeText(text).then(() => toast('Copied'), () => toast(text))
-  return <button type="button" className="btn btn-line btn-sm" onClick={copy}>{label}</button>
 }
 
 function GuestMessage() {

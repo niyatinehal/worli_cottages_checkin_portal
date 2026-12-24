@@ -1,0 +1,69 @@
+import { todayIST } from '../lib/dates'
+import { supabase } from './supabase'
+
+export type Coupon = {
+  id: string
+  code: string
+  label: string
+  discount_percent: number
+  valid_from: string
+  valid_until: string | null
+  min_nights: number
+  max_guests: number
+  max_redemptions: number | null
+  blackout_dates: string[]
+  active: boolean
+}
+export type ClaimStatus = 'claimed' | 'offer_sent' | 'booked' | 'expired' | 'rejected'
+export type Claim = {
+  id: string
+  coupon_id: string
+  reference: string
+  check_in: string
+  check_out: string
+  guests: number
+  discount_percent: number
+  status: ClaimStatus
+  created_at: string
+}
+
+export async function loadCoupons(): Promise<{ coupons: Coupon[]; claims: Claim[] }> {
+  const [coupons, claims] = await Promise.all([
+    supabase.from('coupons').select('id, code, label, discount_percent, valid_from, valid_until, min_nights, max_guests, max_redemptions, blackout_dates, active')
+      .order('created_at', { ascending: false }),
+    supabase.from('coupon_claims').select('id, coupon_id, reference, check_in, check_out, guests, discount_percent, status, created_at')
+      .order('created_at', { ascending: false }).limit(1000),
+  ])
+  if (coupons.error) throw coupons.error
+  if (claims.error) throw claims.error
+  return { coupons: coupons.data, claims: claims.data }
+}
+
+const WEEK = 7 * 86_400_000
+/** A claim nobody followed up for 7 days counts as expired. The host can still act on it. */
+export const statusOf = (c: Claim): ClaimStatus =>
+  c.status === 'claimed' && Date.now() - Date.parse(c.created_at) > WEEK ? 'expired' : c.status
+
+export const claimLabels: Record<ClaimStatus, [pill: string, label: string]> = {
+  claimed: ['p-wait', 'Claimed'],
+  offer_sent: ['p-wait', 'Offer sent'],
+  booked: ['p-ok', 'Booked'],
+  expired: ['p-mute', 'Expired'],
+  rejected: ['p-mute', 'Rejected'],
+}
+
+export function couponState(c: Coupon, booked: number): [pill: string, label: string] {
+  const today = todayIST()
+  if (!c.active) return ['p-mute', 'Paused']
+  if (c.valid_until && today > c.valid_until) return ['p-mute', 'Ended']
+  if (c.max_redemptions !== null && booked >= c.max_redemptions) return ['p-mute', 'Fully used']
+  if (today < c.valid_from) return ['p-wait', 'Not started']
+  return ['p-ok', 'Active']
+}
+
+export const offerLink = (code: string) => `https://www.worlicottage.com/offer?code=${code}`
+
+export const rupees = (n: number) => `₹${n.toLocaleString('en-IN')}`
+export const offerPrice = (price: number, percent: number) => Math.round((price * (100 - percent)) / 100)
+
+export const QUICK_REPLY = "Thanks for reaching out! Your coupon is confirmed. I'm sending you a special offer for your dates now – it'll appear here with a Book button and is valid for 24 hours."
