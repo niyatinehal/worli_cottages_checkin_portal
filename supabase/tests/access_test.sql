@@ -12,9 +12,12 @@ insert into storage.objects (bucket_id, name) values ('guest-ids', 'test/secret.
 do $$
 declare
   t text; n int; who text; blocked boolean; off text;
-  tables text[] := array['hosts','bookings','guests','id_documents','consents','visa_checks','access_log','rate_limits','import_problems'];
+  tables text[] := array['hosts','bookings','guests','id_documents','consents','visa_checks','access_log','rate_limits','import_problems','coupons','coupon_claims'];
 begin
   insert into public.import_problems (message_id, subject, reason, received_at) values ('rls-test', 's', 'r', now());
+  insert into public.coupons (id, code, label, discount_percent) values ('00000000-0000-4000-9000-000000000041', 'RLSTEST', 'Test', 10);
+  insert into public.coupon_claims (coupon_id, reference, check_in, check_out, guests, discount_percent)
+  values ('00000000-0000-4000-9000-000000000041', 'RLSTEST-2222', '2030-01-01', '2030-01-02', 2, 10);
   -- The fixtures exist, so the zero counts below mean "hidden", not "empty".
   if (select count(*) from public.bookings where confirmation_code like 'HMTEST%') < 3 then raise exception 'seed missing'; end if;
 
@@ -65,6 +68,15 @@ begin
       values ('HMTESTRLS', 'X', '2030-01-01', '2030-01-02', 1);
     exception when insufficient_privilege then blocked := true; end;
     if blocked <> (who <> 'host') then raise exception '% booking insert wrong', who; end if;
+
+    blocked := false;
+    begin insert into public.coupons (code, label, discount_percent) values ('RLSTEST2', 'Test', 10);
+    exception when insufficient_privilege then blocked := true; end;
+    if blocked <> (who <> 'host') then raise exception '% coupon insert wrong', who; end if;
+    n := 0;
+    begin update public.coupon_claims set status = 'booked' where reference = 'RLSTEST-2222'; get diagnostics n = row_count;
+    exception when insufficient_privilege then null; end;
+    if (n = 1) <> (who = 'host') then raise exception '% claim update wrong', who; end if;
 
     -- The dashboard's functions obey the same rules.
     blocked := false;
