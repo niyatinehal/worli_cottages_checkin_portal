@@ -73,9 +73,9 @@ Database first, then functions, then sites. Log in once with `npx supabase login
 
 ```bash
 npx supabase link --project-ref psllorunpifojgpblgzk
-npx supabase db push                 # without --include-seed: the seed is test data
-npx supabase functions deploy
-cd app && npm run build
+npx supabase db push --remote        # without --include-seed: the seed is test data
+npx supabase functions deploy --remote --use-api
+cd app && npm run build              # app/.env.local must hold the live values, not local ones
 npx wrangler pages deploy dist/site --project-name worli-site --branch main
 npx wrangler pages deploy dist/host --project-name worli-host --branch main
 npx wrangler pages deploy dist/guest --project-name worli-checkin --branch main
