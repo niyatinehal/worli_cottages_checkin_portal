@@ -94,7 +94,7 @@ Deno.test('claim-coupon', async (t) => {
       equal(/^TEST30-[2-9A-HJKMNP-Z]{4}$/.test(body.reference), true)
       equal(body, {
         reference: body.reference, discount_percent: 30, label: 'Test coupon',
-        airbnb_url: `https://www.airbnb.co.in/rooms/1830361434294852387?check_in=${day(19)}&check_out=${day(21)}&adults=6`,
+        airbnb_url: `https://www.airbnb.co.in/contact_host/1830361434294852387/send_message?check_in=${day(19)}&check_out=${day(21)}&adults=6`,
         message_text: `Hi! I have coupon code TEST30 (ref ${body.reference}). Dates: ${dateText(day(19), day(21))}, 6 guests. Could you send me the special offer?`,
       })
       equal(/http|www|\.com/.test(body.message_text), false)

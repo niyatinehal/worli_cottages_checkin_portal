@@ -95,7 +95,7 @@ function Claimed({ claim: c, level: Heading, again, onAgain }: { claim: Claim; l
   const [copied, setCopied] = useState('')
   useEffect(() => heading.current?.focus(), [])
   const copy = () => navigator.clipboard.writeText(c.message_text)
-    .then(() => setCopied('Copied. Now paste it to the host on Airbnb.'), () => setCopied("Couldn't copy. Press and hold the message to copy it."))
+    .then(() => setCopied('Copied. Now paste it into the message on Airbnb.'), () => setCopied("Couldn't copy. Press and hold the message to copy it."))
   return (
     <div className="s-coupon">
       <div className="stack-sm">
@@ -110,9 +110,9 @@ function Claimed({ claim: c, level: Heading, again, onAgain }: { claim: Claim; l
         <p className="hint" role="status">{copied}</p>
       </div>
       <div className="stack-sm">
-        <p className="legend">2. Send it to the host</p>
-        <p className="note"><strong>Tap "Contact host" and send the message.</strong><span>Don't tap Reserve first, or you'll pay the full price.</span></p>
-        <a className="btn btn-line s-book-btn" href={c.airbnb_url} target="_blank" rel="noopener">Open on Airbnb</a>
+        <p className="legend">2. Paste and send it on Airbnb</p>
+        <p className="note"><strong>The button below opens a message to the host.</strong><span>Log in to Airbnb if it asks, then paste and send. Don't tap Reserve first, or you'll pay the full price.</span></p>
+        <a className="btn btn-line s-book-btn" href={c.airbnb_url} target="_blank" rel="noopener">Message host on Airbnb</a>
       </div>
       <button type="button" className="linkbtn" onClick={onAgain}>{again}</button>
     </div>

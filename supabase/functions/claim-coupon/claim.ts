@@ -65,5 +65,6 @@ export function dateText(from: string, to: string): string {
 export const messageText = (code: string, reference: string, s: Stay) =>
   `Hi! I have coupon code ${code} (ref ${reference}). Dates: ${dateText(s.check_in, s.check_out)}, ${s.guests} ${s.guests === 1 ? 'guest' : 'guests'}. Could you send me the special offer?`
 
+/** Airbnb's own "Message host" page for the listing, with the stay filled in. Guests who aren't logged in log in first. */
 export const airbnbUrl = (listing: string, s: Stay) =>
-  `https://www.airbnb.co.in/rooms/${listing}?check_in=${s.check_in}&check_out=${s.check_out}&adults=${s.guests}`
+  `https://www.airbnb.co.in/contact_host/${listing}/send_message?check_in=${s.check_in}&check_out=${s.check_out}&adults=${s.guests}`

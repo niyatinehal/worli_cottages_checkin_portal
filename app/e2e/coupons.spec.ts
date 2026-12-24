@@ -11,7 +11,7 @@ const headers = { 'access-control-allow-origin': '*', 'access-control-allow-head
 // ---- listing site ----------------------------------------------------------
 
 const MESSAGE = 'Hi! I have coupon code TEST30 (ref TEST30-7F2K). Dates: 19–21 Jan 2027, 6 guests. Could you send me the special offer?'
-const AIRBNB = 'https://www.airbnb.co.in/rooms/1830361434294852387?check_in=2027-01-19&check_out=2027-01-21&adults=6'
+const AIRBNB = 'https://www.airbnb.co.in/contact_host/1830361434294852387/send_message?check_in=2027-01-19&check_out=2027-01-21&adults=6'
 
 async function site(context: BrowserContext, coupon: object | null = null) {
   const claims: unknown[] = []
@@ -76,10 +76,10 @@ test('a guest uses a coupon link', async ({ page, context }) => {
   expect(claims).toEqual([{ code: 'TEST30', check_in: day(19), check_out: day(21), guests: 6 }])
   await expect(page.getByText('Message the host on Airbnb with this code to book at this price.')).toBeVisible()
   await expect(page.getByText('TEST30-7F2K', { exact: true })).toBeVisible()
-  await expect(page.getByText("Don't tap Reserve first, or you'll pay the full price.")).toBeVisible()
-  await expect(page.getByRole('link', { name: 'Open on Airbnb' })).toHaveAttribute('href', AIRBNB)
+  await expect(page.getByText("Don't tap Reserve first, or you'll pay the full price.", { exact: false })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Message host on Airbnb' })).toHaveAttribute('href', AIRBNB)
   await page.getByRole('button', { name: 'Copy message' }).click()
-  await expect(page.getByText('Copied. Now paste it to the host on Airbnb.')).toBeVisible()
+  await expect(page.getByText('Copied. Now paste it into the message on Airbnb.')).toBeVisible()
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(MESSAGE)
   await inspect(page, 'offer-claimed')
 })
@@ -150,7 +150,7 @@ test('every visitor to the main page gets the coupon', async ({ page, context })
   await section.getByRole('button', { name: 'Copy message' }).click()
   await expect(section.getByText('Copied.')).toBeVisible()
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(MESSAGE)
-  await expect(section.getByRole('link', { name: 'Open on Airbnb' })).toHaveAttribute('href', AIRBNB)
+  await expect(section.getByRole('link', { name: 'Message host on Airbnb' })).toHaveAttribute('href', AIRBNB)
   await inspect(page, 'site-claimed')
   await section.getByRole('button', { name: 'Change dates or guests' }).click()
   await expect(section.getByLabel('Check-in')).toBeVisible()
