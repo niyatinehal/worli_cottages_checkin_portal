@@ -1,0 +1,217 @@
+// Coupons on the listing site and the host dashboard. The backend is simulated, so this file needs no Docker:
+//   npx playwright test coupons
+// The real rules are tested in supabase/tests/claim_coupon_test.ts and access_test.sql.
+import { expect, test, type BrowserContext, type Page } from '@playwright/test'
+import { SUPABASE_URL } from './backend'
+import { inspect } from './inspect'
+
+const day = (n: number) => new Date(Date.now() + 5.5 * 3600_000 + n * 86_400_000).toISOString().slice(0, 10)
+const headers = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' }
+
+// ---- listing site ----------------------------------------------------------
+
+const MESSAGE = 'Hi! I have coupon code TEST30 (ref TEST30-7F2K). Dates: 19–21 Jan 2027, 6 guests. Could you send me the special offer?'
+const AIRBNB = 'https://www.airbnb.co.in/rooms/1830361434294852387?check_in=2027-01-19&check_out=2027-01-21&adults=6'
+
+async function site(context: BrowserContext) {
+  const claims: unknown[] = []
+  const reply = { status: 200, body: { reference: 'TEST30-7F2K', discount_percent: 30, label: 'Test coupon', airbnb_url: AIRBNB, message_text: MESSAGE } as object }
+  await context.route(`${SUPABASE_URL}/functions/v1/*`, (route) => {
+    const req = route.request()
+    if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers })
+    if (req.url().endsWith('/availability')) {
+      return route.fulfill({ headers, json: { from: day(0), to: day(365), live: true, blocked: [{ start: day(3), end: day(5) }], rooms: [] } })
+    }
+    claims.push(req.postDataJSON())
+    return route.fulfill({ status: reply.status, headers, json: reply.body })
+  })
+  return { claims, reply }
+}
+const apply = (page: Page) => page.getByRole('button', { name: 'Apply code' })
+
+test('a guest uses a coupon link', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+  const { claims } = await site(context)
+  await page.goto('/offer?code=test30')
+  await expect(page.getByLabel('Coupon code')).toHaveValue('TEST30')
+  await inspect(page, 'offer-form')
+  await apply(page).click()
+  await expect(page.getByText('Choose a check-in date.')).toBeVisible()
+  await expect(page.getByLabel('Check-in')).toBeFocused()
+
+  // Nights that are already taken are caught before a claim is made.
+  await page.getByLabel('Check-in').fill(day(4))
+  await page.getByLabel('Check-out').fill(day(6))
+  await apply(page).click()
+  await expect(page.getByText('The cottage is already booked on those dates.')).toBeVisible()
+  expect(claims).toEqual([])
+
+  await page.getByLabel('Check-in').fill(day(19))
+  await page.getByLabel('Check-out').fill(day(21))
+  await page.getByLabel('Number of guests').selectOption('6')
+  await apply(page).click()
+  await expect(page.getByRole('heading', { name: '🎉 Code applied! You get 30% off.' })).toBeFocused()
+  expect(claims).toEqual([{ code: 'TEST30', check_in: day(19), check_out: day(21), guests: 6 }])
+  await expect(page.getByText('Message the host on Airbnb with this code to book at this price.')).toBeVisible()
+  await expect(page.getByText('TEST30-7F2K', { exact: true })).toBeVisible()
+  await expect(page.getByText("Don't tap Reserve first, or you'll pay the full price.")).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Open on Airbnb' })).toHaveAttribute('href', AIRBNB)
+  await page.getByRole('button', { name: 'Copy message' }).click()
+  await expect(page.getByText('Copied. Now paste it to the host on Airbnb.')).toBeVisible()
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(MESSAGE)
+  await inspect(page, 'offer-claimed')
+})
+
+test('refusals are shown next to the right field', async ({ page, context }) => {
+  const { reply } = await site(context)
+  await page.goto('/offer')
+  await page.getByLabel('Coupon code').fill('test30')
+  await page.getByLabel('Check-in').fill(day(19))
+  await page.getByLabel('Check-out').fill(day(21))
+  for (const [status, error, message, label] of [
+    [404, 'invalid_code', "This code isn't valid.", 'Coupon code'],
+    [400, 'expired', 'This code has expired.', 'Coupon code'],
+    [400, 'blackout', "This code can't be used on those dates. Try different dates.", 'Check-in'],
+    [400, 'too_many_guests', 'This code is for up to 4 guests.', 'Number of guests'],
+  ] as const) {
+    reply.status = status
+    reply.body = { error, message }
+    await apply(page).click()
+    await expect(page.getByLabel(label)).toHaveAccessibleDescription(message)
+    await expect(page.getByLabel(label)).toBeFocused()
+  }
+  await inspect(page, 'offer-refused')
+  reply.status = 429
+  reply.body = { error: 'too_many_requests', message: 'Too many tries. Please wait 60 minutes and try again.' }
+  await apply(page).click()
+  await expect(page.getByRole('alert')).toHaveText('Too many tries. Please wait 60 minutes and try again.')
+})
+
+test('the main page has the same form, and shows no codes', async ({ page, context }) => {
+  const { claims } = await site(context)
+  await page.goto('/site')
+  const section = page.getByRole('region', { name: 'Have a coupon?' })
+  await expect(section.getByLabel('Coupon code')).toHaveValue('')
+  await page.getByLabel('Guests', { exact: true }).selectOption('6') // carried over from the booking box
+  await section.getByLabel('Coupon code').fill('TEST30')
+  await section.getByLabel('Check-in').fill(day(19))
+  await section.getByLabel('Check-out').fill(day(21))
+  await section.getByRole('button', { name: 'Apply code' }).click()
+  await expect(section.getByText('TEST30-7F2K', { exact: true })).toBeVisible()
+  expect(claims).toEqual([{ code: 'TEST30', check_in: day(19), check_out: day(21), guests: 6 }])
+})
+
+// ---- host dashboard --------------------------------------------------------
+
+const HOST_ID = '00000000-0000-4000-8000-00000000000a'
+const user = { id: HOST_ID, aud: 'authenticated', role: 'authenticated', email: 'e2e-host@example.com', app_metadata: {}, user_metadata: {}, created_at: '2026-01-01T00:00:00Z' }
+const part = (o: object) => Buffer.from(JSON.stringify(o)).toString('base64url')
+const exp = Math.floor(Date.now() / 1000) + 3600
+const TOKEN = `${part({ alg: 'HS256', typ: 'JWT' })}.${part({ sub: HOST_ID, exp, role: 'authenticated' })}.${part({ fake: true })}`
+
+type Row = Record<string, unknown>
+const ago = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString()
+async function dashboard(page: Page) {
+  const claim = (id: string, reference: string, more: Row = {}): Row => ({ id, coupon_id: 'c1', reference, check_in: '2027-01-19', check_out: '2027-01-21', guests: 6, discount_percent: 30, status: 'claimed', created_at: ago(1), ...more })
+  const tables: Record<string, Row[]> = {
+    hosts: [{ id: HOST_ID }],
+    coupons: [{ id: 'c1', code: 'TEST30', label: 'Test coupon', discount_percent: 30, valid_from: day(-10), valid_until: null, min_nights: 1, max_guests: 15, max_redemptions: 5, blackout_dates: [], active: true }],
+    coupon_claims: [claim('1', 'TEST30-7F2K'), claim('2', 'TEST30-9ABC', { created_at: ago(8) }), claim('3', 'TEST30-3XYZ', { status: 'booked', created_at: ago(20) })],
+  }
+  await page.route(`${SUPABASE_URL}/**`, async (route) => {
+    const req = route.request()
+    const url = new URL(req.url())
+    if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers })
+    if (url.pathname === '/auth/v1/user') return route.fulfill({ headers, json: user })
+    const rows = tables[url.pathname.replace('/rest/v1/', '')] ?? []
+    if (req.method() === 'POST') {
+      const row = req.postDataJSON()
+      if (rows.some((r) => r.code === row.code)) return route.fulfill({ status: 409, headers, json: { code: '23505', message: 'duplicate' } })
+      rows.unshift({ id: crypto.randomUUID(), active: true, ...row })
+      return route.fulfill({ status: 201, headers })
+    }
+    if (req.method() === 'PATCH') {
+      Object.assign(rows.find((r) => `eq.${r.id}` === url.searchParams.get('id'))!, req.postDataJSON())
+      return route.fulfill({ status: 204, headers })
+    }
+    return route.fulfill({ headers, json: rows })
+  })
+  await page.addInitScript(([user, token, exp]) => {
+    localStorage.setItem('sb-127-auth-token', JSON.stringify({ access_token: token, refresh_token: 'fake', token_type: 'bearer', expires_in: 3600, expires_at: exp, user }))
+  }, [user, TOKEN, exp] as const)
+  await page.goto('/host')
+  await page.getByRole('button', { name: 'Coupons' }).click()
+  await expect(page.getByRole('heading', { name: 'Coupons', exact: true })).toBeVisible()
+  return tables
+}
+const card = (page: Page, name: string) => page.getByRole('listitem', { name, exact: true })
+
+test('a host checks a claim and prices the offer', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+  const tables = await dashboard(page)
+  await inspect(page, 'host-coupons')
+  await expect(card(page, 'TEST30').getByText('3 claims · 1 of 5 booked')).toBeVisible()
+  await expect(card(page, 'TEST30-9ABC').getByText('Expired')).toBeVisible() // 8 days old
+  await expect(card(page, 'TEST30-3XYZ').getByText('Booked', { exact: true })).toBeVisible()
+
+  await page.getByLabel('Search by reference').fill('7f2k')
+  await expect(card(page, 'TEST30-9ABC')).toHaveCount(0)
+  const claim = card(page, 'TEST30-7F2K')
+  await expect(claim).toContainText('19–21 Jan 2027 · 2 nights · 6 guests · 30% off')
+  await claim.getByLabel('Airbnb price').fill('1,25,000')
+  await expect(claim.getByText('Send a special offer at ₹87,500 (30% off)')).toBeVisible()
+  await claim.getByRole('button', { name: 'Mark offer sent' }).click()
+  await expect(claim.getByText('Offer sent', { exact: true })).toBeVisible()
+  await claim.getByRole('button', { name: 'Mark booked' }).click()
+  await expect(claim.getByText('Booked', { exact: true })).toBeVisible()
+  expect(tables.coupon_claims[0].status).toBe('booked')
+  await expect(card(page, 'TEST30').getByText('3 claims · 2 of 5 booked')).toBeVisible()
+  await page.getByLabel('Search by reference').fill('ZZZZ')
+  await expect(page.getByText('No claim has this reference.')).toBeVisible()
+
+  await page.getByRole('button', { name: 'Copy reply' }).click()
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
+    "Thanks for reaching out! Your coupon is confirmed. I'm sending you a special offer for your dates now – it'll appear here with a Book button and is valid for 24 hours.")
+})
+
+test('a host creates, edits and pauses a coupon', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+  const tables = await dashboard(page)
+  await page.getByRole('button', { name: 'New coupon' }).click()
+  const form = page.getByRole('dialog', { name: 'New coupon' })
+  await form.getByLabel('Code', { exact: true }).fill('test30')
+  await form.getByLabel('Discount').fill('60')
+  await form.getByRole('button', { name: 'Create coupon' }).click()
+  await expect(form.getByText('Enter a discount from 1 to 50.')).toBeVisible()
+  await expect(form.getByText('Enter a name for this coupon.')).toBeVisible()
+  await form.getByLabel('Discount').fill('20')
+  await form.getByLabel('Name').fill('New Year test')
+  await form.getByLabel("Nights the code can't be used").fill('2027-12-31')
+  await form.getByRole('button', { name: 'Add night' }).click()
+  await expect(form.getByRole('list', { name: 'Blocked nights' })).toContainText('31 Dec 2027')
+  await inspect(page, 'host-coupon-form')
+  await form.getByRole('button', { name: 'Create coupon' }).click()
+  await expect(form.getByText('You already have a coupon with this code.')).toBeVisible()
+  await form.getByLabel('Code', { exact: true }).fill('test20')
+  await form.getByLabel('Booking limit').fill('3')
+  await form.getByRole('button', { name: 'Create coupon' }).click()
+  const made = card(page, 'TEST20')
+  await expect(made.getByText('0 claims · 0 of 3 booked')).toBeVisible()
+  expect(tables.coupons[0]).toMatchObject({ code: 'TEST20', label: 'New Year test', discount_percent: 20, valid_from: day(0), valid_until: null, min_nights: 1, max_guests: 15, max_redemptions: 3, blackout_dates: ['2027-12-31'] })
+
+  await made.getByRole('button', { name: 'Copy link' }).click()
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('https://www.worlicottage.com/offer?code=TEST20')
+  await made.getByRole('button', { name: 'Edit' }).click()
+  const edit = page.getByRole('dialog', { name: 'Edit TEST20' })
+  await expect(edit.getByLabel('Code', { exact: true })).not.toBeEditable()
+  await edit.getByLabel('Maximum guests').fill('8')
+  await edit.getByRole('button', { name: 'Save changes' }).click()
+  await expect(made.getByText('up to 8 guests')).toBeVisible()
+  await made.getByRole('button', { name: 'Pause' }).click()
+  await expect(made.getByText('Paused', { exact: true })).toBeVisible()
+  await made.getByRole('button', { name: 'Resume' }).click()
+  await expect(made.getByText('Active', { exact: true })).toBeVisible()
+
+  await page.getByRole('button', { name: 'Upcoming' }).click()
+  await expect(page.getByRole('button', { name: 'Add booking' })).toBeVisible()
+})
