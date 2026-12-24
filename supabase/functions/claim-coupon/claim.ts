@@ -26,13 +26,17 @@ export function checkDates(stay: Stay, today: string) {
   if (nightsOf(stay) > 90) refuse('bad_check_out', 'Stays can be up to 90 nights.')
 }
 
-/** `booked` is how many claims on this coupon ended in a booking. */
-export function checkCoupon(coupon: Coupon | null, stay: Stay, booked: number, today: string): asserts coupon is Coupon {
+/** Whether the code can be used at all today. `booked` is how many claims on it ended in a booking. */
+export function checkOpen(coupon: Coupon | null, booked: number, today: string): asserts coupon is Coupon {
   // A paused code looks the same as one that never existed.
   if (!coupon?.active) throw new HttpError(404, 'invalid_code', "This code isn't valid.")
   if (today < coupon.valid_from) refuse('not_started', "This code can't be used yet.")
   if (coupon.valid_until && today > coupon.valid_until) refuse('expired', 'This code has expired.')
   if (coupon.max_redemptions !== null && booked >= coupon.max_redemptions) refuse('used_up', 'This code has been fully used.')
+}
+
+export function checkCoupon(coupon: Coupon | null, stay: Stay, booked: number, today: string): asserts coupon is Coupon {
+  checkOpen(coupon, booked, today)
   if (nightsOf(stay) < coupon.min_nights) refuse('too_short', `This code is for stays of ${coupon.min_nights} nights or more.`)
   // The check-out day isn't a night of the stay.
   if (coupon.blackout_dates.some((d) => d >= stay.check_in && d < stay.check_out)) {

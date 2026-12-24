@@ -28,6 +28,6 @@ on conflict do nothing;
 insert into public.visa_checks (booking_id) values ('00000000-0000-4000-8000-000000000002')
 on conflict do nothing;
 
-insert into public.coupons (id, code, label, discount_percent, min_nights, max_guests) values
-  ('00000000-0000-4000-8000-000000000041', 'TEST30', 'Test coupon', 30, 1, 15)
+insert into public.coupons (id, code, label, discount_percent, min_nights, max_guests, on_site) values
+  ('00000000-0000-4000-8000-000000000041', 'TEST30', 'Test coupon', 30, 1, 15, true)
 on conflict do nothing;

@@ -154,6 +154,9 @@ try:
     n = sql(f"select count(*) n from public.access_log where id_document_id='{doc}'")[0]
     check('exactly one view logged', (200, n), 200, ok=lambda b: b['n'] == 1)
 
+    print('\n--- site-coupon')
+    check('good: one coupon or none', call('site-coupon', {}), 200, ok=lambda b: b['coupon'] is None or set(b['coupon']) == {'code', 'discount_percent'})
+
     print('\n--- claim-coupon')
     sql("delete from public.rate_limits; insert into public.coupons (code, label, discount_percent, max_guests) values ('FNTEST30', 'Fn test', 30, 4); select 1 as ok;")
     want = {'code': 'fntest30', 'check_in': day(20), 'check_out': day(22), 'guests': 2}

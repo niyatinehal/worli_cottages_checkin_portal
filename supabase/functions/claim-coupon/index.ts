@@ -1,8 +1,9 @@
 // Public: a guest on the listing site trades a coupon code for a reference to quote to the host on Airbnb.
 import { z } from '../_shared/deps.ts'
-import { must, serve } from '../_shared/http.ts'
+import { serve } from '../_shared/http.ts'
 import { clientIp, db, hash, rateLimit, todayIST } from '../_shared/server.ts'
-import { airbnbUrl, checkCoupon, checkDates, type Coupon, messageText, newReference } from './claim.ts'
+import { airbnbUrl, checkCoupon, checkDates, messageText, newReference } from './claim.ts'
+import { bookedCount, findCoupon } from './coupons.ts'
 
 const HOME_LISTING = Deno.env.get('HOME_LISTING_ID') ?? '1830361434294852387'
 
@@ -20,16 +21,8 @@ serve(schema, async ({ code, ...stay }, req) => {
   const today = todayIST()
   checkDates(stay, today)
 
-  const { data, error } = await db.from('coupons')
-    .select('id, code, label, discount_percent, valid_from, valid_until, min_nights, max_guests, max_redemptions, blackout_dates, active')
-    .eq('code', code).maybeSingle()
-  if (error) throw new Error(error.message)
-  const coupon = data as Coupon | null
-  let booked = 0
-  if (coupon?.max_redemptions) {
-    booked = must(await db.from('coupon_claims').select('id').eq('coupon_id', coupon.id).eq('status', 'booked')
-      .limit(coupon.max_redemptions)).length
-  }
+  const coupon = await findCoupon('code', code)
+  const booked = coupon ? await bookedCount(coupon) : 0
   checkCoupon(coupon, stay, booked, today)
 
   const ipHash = ip && await hash(`coupon-ip|${ip}`)

@@ -14,11 +14,13 @@ create table public.coupons (
   max_redemptions  int check (max_redemptions >= 1),      -- null: no limit. Counts booked claims.
   blackout_dates   date[] not null default '{}',          -- nights the code can't be used for
   active           boolean not null default true,
+  on_site          boolean not null default false,        -- shown to every visitor on the listing site
   created_by       uuid default auth.uid() references public.hosts (id) on delete set null,
   created_at       timestamptz not null default now(),
   updated_at       timestamptz not null default now(),
   constraint coupons_dates_sane check (valid_until >= valid_from)
 );
+create unique index coupons_one_on_site on public.coupons (on_site) where on_site;
 create index coupons_created_by_idx on public.coupons (created_by);
 
 create table public.coupon_claims (
@@ -41,7 +43,17 @@ create table public.coupon_claims (
 create index coupon_claims_coupon_id_idx on public.coupon_claims (coupon_id, status);
 create index coupon_claims_created_at_idx on public.coupon_claims (created_at);
 
--- Hosts only. Guests go through the claim-coupon function.
+-- Putting a coupon on the site takes the previous one off.
+create function private.one_coupon_on_site() returns trigger
+language plpgsql set search_path = '' as $$
+begin
+  update public.coupons set on_site = false where on_site and id <> new.id;
+  return new;
+end $$;
+create trigger one_coupon_on_site before insert or update on public.coupons
+for each row when (new.on_site) execute function private.one_coupon_on_site();
+
+-- Hosts only. Guests go through the claim-coupon and site-coupon functions.
 do $$
 declare t text;
 begin

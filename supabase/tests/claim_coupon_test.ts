@@ -39,11 +39,11 @@ Deno.test('claim-coupon', async (t) => {
     const eq = (k: string) => q.get(k)?.replace('eq.', '')
     if (pathname === '/rest/v1/rpc/hit_rate_limit') {
       const { p_key, p_max, p_window_seconds } = await req.json()
-      if (p_window_seconds !== 3600) return json({ message: 'wrong window' }, 400)
+      if (p_window_seconds !== (p_max === 10 ? 3600 : 600)) return json({ message: 'wrong window' }, 400)
       hits.set(p_key, (hits.get(p_key) ?? 0) + 1)
       return json(hits.get(p_key)! <= p_max)
     }
-    if (pathname === '/rest/v1/coupons') return json(coupons.filter((c) => c.code === eq('code')))
+    if (pathname === '/rest/v1/coupons') return json(coupons.filter((c) => (q.has('on_site') ? c.on_site : c.code === eq('code'))))
     if (pathname === '/rest/v1/coupon_claims' && req.method === 'POST') {
       if (clashes-- > 0) return json({ code: '23505', message: 'duplicate' }, 409)
       claims.push({ status: 'claimed', ...await req.json() })
@@ -52,17 +52,27 @@ Deno.test('claim-coupon', async (t) => {
     if (pathname === '/rest/v1/coupon_claims') return json(claims.filter((c) => c.coupon_id === eq('coupon_id') && c.status === eq('status')).map((_, id) => ({ id })))
     return json({ message: 'not found' }, 404)
   })
-  const probe = Deno.listen({ port: 0, hostname: '127.0.0.1' })
-  const port = (probe.addr as Deno.NetAddr).port
-  probe.close()
   const root = new URL('../functions/', import.meta.url).pathname
-  const child = new Deno.Command(Deno.execPath(), {
-    args: ['run', '-A', '--config', `${root}deno.json`, `${root}claim-coupon/index.ts`], stdout: 'null', stderr: 'null',
-    env: { DENO_SERVE_ADDRESS: `tcp:127.0.0.1:${port}`, SUPABASE_URL: `http://127.0.0.1:${fake.addr.port}`, SERVICE_ROLE_KEY: 'fake', GUEST_TOKEN_SECRET: 'fake' },
-  }).spawn()
+  const start = async (name: string) => {
+    const probe = Deno.listen({ port: 0, hostname: '127.0.0.1' })
+    const { port } = probe.addr as Deno.NetAddr
+    probe.close()
+    const child = new Deno.Command(Deno.execPath(), {
+      args: ['run', '-A', '--config', `${root}deno.json`, `${root}${name}/index.ts`], stdout: 'null', stderr: 'null',
+      env: { DENO_SERVE_ADDRESS: `tcp:127.0.0.1:${port}`, SUPABASE_URL: `http://127.0.0.1:${fake.addr.port}`, SERVICE_ROLE_KEY: 'fake', GUEST_TOKEN_SECRET: 'fake' },
+    }).spawn()
+    const url = `http://127.0.0.1:${port}/`
+    for (let i = 0; ; i++) {
+      try { await (await fetch(url, { method: 'OPTIONS' })).body?.cancel(); return { url, child } } catch (e) {
+        if (i > 100) throw e
+        await new Promise((r) => setTimeout(r, 100))
+      }
+    }
+  }
+  const [main, site] = await Promise.all([start('claim-coupon'), start('site-coupon')])
   let ip = 0
   const claim = async (body: object, from = `10.0.0.${++ip}`, origin = 'https://www.worlicottage.com') => {
-    const res = await fetch(`http://127.0.0.1:${port}/`, {
+    const res = await fetch(main.url, {
       method: 'POST', headers: { 'x-forwarded-for': from, origin },
       body: JSON.stringify({ code: 'TEST30', check_in: day(19), check_out: day(21), guests: 6, ...body }),
     })
@@ -77,12 +87,6 @@ Deno.test('claim-coupon', async (t) => {
     return r
   }
   try {
-    for (let i = 0; ; i++) {
-      try { await (await fetch(`http://127.0.0.1:${port}/`, { method: 'OPTIONS' })).body?.cancel(); break } catch (e) {
-        if (i > 100) throw e
-        await new Promise((r) => setTimeout(r, 100))
-      }
-    }
     await t.step('valid: gives a reference, message and Airbnb link', async () => {
       const { status, body, allow } = await claim({ code: ' test30 ' }, '203.0.113.9')
       equal(status, 200)
@@ -146,12 +150,25 @@ Deno.test('claim-coupon', async (t) => {
       equal([blocked.status, blocked.body.message], [429, 'Too many tries. Please wait 60 minutes and try again.'])
       equal((await claim({}, '198.51.100.2')).status, 200)
     })
+    await t.step('the site gets only the coupon chosen for it, and only while it can be used', async () => {
+      const shown = async () => (await (await fetch(site.url, { method: 'POST', body: '{}' })).json()).coupon
+      const pick = (code: string) => coupons.forEach((c) => { c.on_site = c.code === code })
+      equal(await shown(), null)
+      pick('TEST30')
+      equal(await shown(), { code: 'TEST30', discount_percent: 30 })
+      for (const code of ['TESTPAUSED', 'TESTOLD', 'TESTSOON', 'TESTLIMIT']) {
+        pick(code)
+        equal(await shown(), null)
+      }
+    })
     await t.step('other websites are not allowed to call it', async () => {
       equal((await claim({}, undefined, 'https://evil.example')).allow, null)
     })
   } finally {
-    child.kill()
-    await child.status
+    for (const { child } of [main, site]) {
+      child.kill()
+      await child.status
+    }
     await fake.shutdown()
   }
 })

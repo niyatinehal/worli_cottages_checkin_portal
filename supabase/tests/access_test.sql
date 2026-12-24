@@ -78,6 +78,13 @@ begin
     exception when insufficient_privilege then null; end;
     if (n = 1) <> (who = 'host') then raise exception '% claim update wrong', who; end if;
 
+    if who = 'host' then
+      -- Only one coupon is on the site at a time.
+      insert into public.coupons (code, label, discount_percent, on_site) values ('RLSTEST3', 'Test', 10, true);
+      update public.coupons set on_site = true where code = 'RLSTEST';
+      if (select string_agg(code, ',') from public.coupons where on_site) <> 'RLSTEST' then raise exception 'wrong coupon on the site'; end if;
+    end if;
+
     -- The dashboard's functions obey the same rules.
     blocked := false;
     begin perform public.save_booking('00000000-0000-4000-8000-000000000003', 'Demo', '2030-01-01', '2030-01-02', 1, 'direct', null);
