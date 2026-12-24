@@ -1,4 +1,4 @@
-import { dateRange, todayIST } from '../lib/dates'
+import { addDays, dateRange, todayIST } from '../lib/dates'
 import { supabase } from './supabase'
 
 export type Coupon = {
@@ -28,16 +28,30 @@ export type Claim = {
   created_at: string
 }
 
-export async function loadCoupons(): Promise<{ coupons: Coupon[]; claims: Claim[] }> {
-  const [coupons, claims] = await Promise.all([
+/** The host's normal prices per night, in rupees. Never shown on the listing site. */
+export type Prices = { weekday_price: number; weekend_price: number; cleaning_fee: number }
+
+/** Friday and Saturday nights cost the weekend price. Same rule as claim-coupon/alert.ts. */
+export function usualPrice(p: Prices, checkIn: string, checkOut: string): number {
+  let total = p.cleaning_fee
+  for (let night = checkIn; night < checkOut; night = addDays(night, 1)) {
+    total += [5, 6].includes(new Date(`${night}T00:00:00Z`).getUTCDay()) ? p.weekend_price : p.weekday_price
+  }
+  return total
+}
+
+export async function loadCoupons(): Promise<{ coupons: Coupon[]; claims: Claim[]; prices: Prices | null }> {
+  const [coupons, claims, prices] = await Promise.all([
     supabase.from('coupons').select('id, code, label, discount_percent, valid_from, valid_until, min_nights, max_guests, max_redemptions, blackout_dates, active, on_site')
       .order('created_at', { ascending: false }),
     supabase.from('coupon_claims').select('id, coupon_id, reference, check_in, check_out, guests, discount_percent, status, created_at')
       .order('created_at', { ascending: false }).limit(1000),
+    supabase.from('stay_prices').select('weekday_price, weekend_price, cleaning_fee').maybeSingle(),
   ])
   if (coupons.error) throw coupons.error
   if (claims.error) throw claims.error
-  return { coupons: coupons.data, claims: claims.data }
+  if (prices.error) throw prices.error
+  return { coupons: coupons.data, claims: claims.data, prices: prices.data }
 }
 
 const WEEK = 7 * 86_400_000
@@ -67,7 +81,7 @@ export const offerLink = (code: string) => `https://www.worlicottage.com/offer?c
 export const rupees = (n: number) => `₹${n.toLocaleString('en-IN')}`
 export const offerPrice = (price: number, percent: number) => Math.round((price * (100 - percent)) / 100)
 
-/** Airbnb shows the guest only the new price, so this tells them what they saved. */
+/** Same wording as the Discord alert (claim-coupon/alert.ts). Airbnb shows the guest only the new price, so this tells them what they saved. */
 export function offerMessage(c: Claim, price: number): string {
   const offer = offerPrice(price, c.discount_percent)
   return `Hi! Your coupon ${c.reference.split('-')[0]} is confirmed 🎉 You're getting ${c.discount_percent}% off your stay, ${dateRange(c.check_in, c.check_out)} ${c.check_out.slice(0, 4)}.

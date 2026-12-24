@@ -183,6 +183,7 @@ const ago = (days: number) => new Date(Date.now() - days * 86_400_000).toISOStri
 async function dashboard(page: Page) {
   const claim = (id: string, reference: string, more: Row = {}): Row => ({ id, coupon_id: 'c1', reference, check_in: '2027-01-19', check_out: '2027-01-21', guests: 6, discount_percent: 30, status: 'claimed', created_at: ago(1), ...more })
   const tables: Record<string, Row[]> = {
+    stay_prices: [],
     hosts: [{ id: HOST_ID }],
     coupons: [{ id: 'c1', code: 'TEST30', label: 'Test coupon', discount_percent: 30, valid_from: day(-10), valid_until: null, min_nights: 1, max_guests: 15, max_redemptions: 5, blackout_dates: [], active: true, on_site: true }],
     coupon_claims: [claim('1', 'TEST30-7F2K'), claim('2', 'TEST30-9ABC', { created_at: ago(8) }), claim('3', 'TEST30-3XYZ', { status: 'booked', created_at: ago(20) })],
@@ -193,6 +194,10 @@ async function dashboard(page: Page) {
     if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers })
     if (url.pathname === '/auth/v1/user') return route.fulfill({ headers, json: user })
     const rows = tables[url.pathname.replace('/rest/v1/', '')] ?? []
+    if (url.searchParams.get('on_conflict')) {
+      rows.splice(0, 1, req.postDataJSON())
+      return route.fulfill({ status: 201, headers })
+    }
     if (req.method() === 'POST') {
       const row = req.postDataJSON()
       if (rows.some((r) => r.code === row.code)) return route.fulfill({ status: 409, headers, json: { code: '23505', message: 'duplicate' } })
@@ -237,7 +242,7 @@ Your price: ₹87,500 (you save ₹37,500)
 
 These prices are before any Airbnb fees and taxes. Tap Book on the special offer in this chat to get this price. It's valid for 24 hours.`)
   await inspect(page, 'host-offer-message')
-  await claim.getByRole('button', { name: 'Mark offer sent' }).click()
+  // Copying the message counts as sending the offer.
   await expect(claim.getByText('Offer sent', { exact: true })).toBeVisible()
   await claim.getByRole('button', { name: 'Mark booked' }).click()
   await expect(claim.getByText('Booked', { exact: true })).toBeVisible()
@@ -249,6 +254,23 @@ These prices are before any Airbnb fees and taxes. Tap Book on the special offer
   await page.getByRole('button', { name: 'Copy reply' }).click()
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
     "Thanks for reaching out! Your coupon is confirmed. I'm sending you a special offer for your dates now – it'll appear here with a Book button and is valid for 24 hours.")
+})
+
+test('saved prices fill in the offer', async ({ page }) => {
+  const tables = await dashboard(page)
+  await page.getByRole('button', { name: 'Save prices' }).click()
+  await expect(page.getByLabel('Sunday to Thursday')).toHaveAccessibleDescription('Enter a price in whole rupees.')
+  await page.getByLabel('Sunday to Thursday').fill('20,000')
+  await page.getByLabel('Friday and Saturday').fill('25000')
+  await page.getByLabel('Cleaning fee').fill('1000')
+  await page.getByRole('button', { name: 'Save prices' }).click()
+  const claim = card(page, 'TEST30-7F2K')
+  await expect(claim.getByLabel('Airbnb price')).toHaveValue('41,000') // Tuesday and Wednesday nights, plus cleaning
+  await expect(claim.getByText('Send a special offer at ₹28,700 (30% off)')).toBeVisible()
+  await expect(claim.getByText('From your saved prices.')).toBeVisible()
+  await expect(card(page, 'TEST30-3XYZ').getByLabel('Airbnb price')).toHaveValue('') // already booked
+  expect(tables.stay_prices).toEqual([{ singleton: true, weekday_price: 20000, weekend_price: 25000, cleaning_fee: 1000 }])
+  await inspect(page, 'host-prices')
 })
 
 test('a host creates, edits and pauses a coupon', async ({ page, context }) => {

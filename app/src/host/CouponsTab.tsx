@@ -4,13 +4,14 @@ import { useToast } from '../components/Toast'
 import { dateRange, nightsBetween, shortDate } from '../lib/dates'
 import { CopyButton } from './CopyButton'
 import { CouponForm } from './CouponForm'
-import { claimLabels, couponState, loadCoupons, offerLink, offerMessage, offerPrice, QUICK_REPLY, rupees, statusOf, type Claim, type ClaimStatus, type Coupon } from './coupons'
+import { PricesForm } from './PricesForm'
+import { claimLabels, couponState, loadCoupons, offerLink, offerMessage, offerPrice, QUICK_REPLY, rupees, statusOf, usualPrice, type Claim, type ClaimStatus, type Coupon, type Prices } from './coupons'
 import { supabase } from './supabase'
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
 
 export function CouponsTab() {
-  const [data, setData] = useState<{ coupons: Coupon[]; claims: Claim[] }>()
+  const [data, setData] = useState<Awaited<ReturnType<typeof loadCoupons>>>()
   const [failed, setFailed] = useState(false)
   const [form, setForm] = useState<{ coupon: Coupon | null }>()
   const [search, setSearch] = useState('')
@@ -74,7 +75,7 @@ export function CouponsTab() {
 
     <section className="stack" aria-labelledby="claims-h">
       <h2 id="claims-h" className="h2">Claims</h2>
-      <p className="hint">When a guest messages you on Airbnb, find their reference here, then send the special offer on Airbnb yourself.</p>
+      <p className="hint">When a guest messages you on Airbnb, find their reference here, then send the special offer on Airbnb yourself. Claims are marked as booked or expired for you.</p>
       <div className="grid2">
         <Field id="claim-search" label="Search by reference">
           <input type="text" className="mono" value={search} onChange={(e) => setSearch(e.target.value)} autoComplete="off" autoCapitalize="characters" spellCheck={false} />
@@ -87,8 +88,10 @@ export function CouponsTab() {
         </Field>
       </div>
       {claims.length === 0 && <p className="hint">{wanted ? 'No claim has this reference. Ask the guest to check it before you offer a discount.' : 'No claims yet.'}</p>}
-      <ul className="cards">{claims.map((c) => <ClaimCard key={c.id} claim={c} onStatus={(s) => setStatus(c, s)} />)}</ul>
+      <ul className="cards">{claims.map((c) => <ClaimCard key={c.id} claim={c} prices={data.prices} onStatus={(s) => setStatus(c, s)} />)}</ul>
     </section>
+
+    <PricesForm prices={data.prices} onSaved={() => { toast('Prices saved'); void refresh() }} />
 
     <section className="stack" aria-labelledby="reply-h">
       <h2 id="reply-h" className="h2">Quick reply for Airbnb</h2>
@@ -99,8 +102,12 @@ export function CouponsTab() {
   </>
 }
 
-function ClaimCard({ claim: c, onStatus }: { claim: Claim; onStatus: (s: ClaimStatus) => void }) {
-  const [price, setPrice] = useState('')
+function ClaimCard({ claim: c, prices, onStatus }: { claim: Claim; prices: Prices | null; onStatus: (s: ClaimStatus) => void }) {
+  const [typed, setPrice] = useState<string>()
+  // Settled claims don't need a price, so nothing is filled in for them.
+  const open = ['claimed', 'offer_sent'].includes(statusOf(c))
+  const filled = open && prices ? usualPrice(prices, c.check_in, c.check_out).toLocaleString('en-IN') : ''
+  const price = typed ?? filled
   const amount = Math.round(Number(price.replace(/[₹,\s]/g, '')))
   const [pill, label] = claimLabels[statusOf(c)]
   const actions: [ClaimStatus, string][] = [['offer_sent', 'Mark offer sent'], ['booked', 'Mark booked'], ['rejected', 'Reject']]
@@ -112,12 +119,13 @@ function ClaimCard({ claim: c, onStatus }: { claim: Claim; onStatus: (s: ClaimSt
         <input type="text" inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} autoComplete="off" maxLength={12} />
       </Field>
       <p role="status" className={amount > 0 ? 'offer' : 'hint'}>
+        {amount > 0 && price === filled && <span className="hint">From your saved prices. Check it against Airbnb.<br /></span>}
         {amount > 0 ? `Send a special offer at ${rupees(offerPrice(amount, c.discount_percent))} (${c.discount_percent}% off)` : 'Enter the price Airbnb shows for these dates, before fees.'}
       </p>
       {amount > 0 && <div className="stack-sm">
         <p className="legend">Message to send with the offer</p>
         <div className="wa"><div className="bubble offer-message">{offerMessage(c, amount)}</div></div>
-        <div><CopyButton text={offerMessage(c, amount)} label="Copy message" /></div>
+        <div><CopyButton text={offerMessage(c, amount)} label="Copy message" onCopied={() => { if (c.status === 'claimed') onStatus('offer_sent') }} /></div>
       </div>}
       <div className="row">
         {actions.filter(([s]) => s !== c.status).map(([s, text], i) => (

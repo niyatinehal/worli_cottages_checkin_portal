@@ -28,15 +28,23 @@ Tick **Give this coupon to every visitor on the website**. The listing site then
 
 Leave the box unticked and tap **Copy link**. The link (`https://www.worlicottage.com/offer?code=TEST30`) opens its own scratch card. The site never shows these codes to other visitors.
 
-**When a guest messages you on Airbnb**
+**Save your prices**
 
-1. Find the reference from their message (such as `TEST30-7F2K`) under **Claims**. If it isn't there, don't offer the discount.
-2. Check that the dates and guests match their Airbnb message.
-3. Enter the price Airbnb shows for the stay. The dashboard works out the special offer price.
-4. On Airbnb, open the guest's message and send a **Special Offer** with that price as the subtotal. Then tap **Copy message** on the claim and paste it in the chat: Airbnb doesn't show guests the old price or the discount, so this tells them.
-5. Back in the dashboard, tap **Mark offer sent**, then **Mark booked** once they book. Only booked claims count towards a coupon's booking limit.
+Under **Your normal prices**, enter your price per night and cleaning fee. Only hosts see these. Update them when your Airbnb prices change.
 
-Claims nobody follows up for 7 days show as expired. You can still mark them. Nothing is sent to Airbnb automatically.
+**When a guest claims a coupon**
+
+1. Discord shows the dates, guests, the offer to send and a message to paste. The same is in the **Coupons** tab under **Claims**.
+2. Wait for the guest's message on Airbnb. Check that the reference, dates and guests match, and that the usual price is right.
+3. On Airbnb, open their message and send a **Special Offer** with the discounted price as the subtotal.
+4. Paste the message into the chat. Airbnb doesn't show guests the old price or the discount, so this tells them.
+
+The rest is automatic. Copying the message in the Coupons tab marks the offer as sent. Airbnb's confirmation email marks the claim as booked, if the Gmail import (`gmail/README.md`) is running. Claims with no booking after 7 days expire. You can still change any of these by hand. Only booked claims count towards a coupon's booking limit.
+
+**Set up the Discord alert (once)**
+
+1. In a private Discord channel: **Edit Channel → Integrations → Webhooks → New Webhook → Copy Webhook URL**.
+2. In Supabase: **Edge Functions → Secrets**, add `DISCORD_WEBHOOK_URL` with that address. Treat it like a password: anyone who has it can post in the channel.
 
 ## Add a booking (for hosts)
 
@@ -50,7 +58,7 @@ cp app/.env.example app/.env.local   # fill in the Supabase URL and publishable 
 cd app && npm run dev                # listing site at /site, coupons at /offer, dashboard at /host
 ```
 
-Edge Function secrets are set with `npx supabase secrets set` and never committed. Coupons need no new secret.
+Edge Function secrets are set with `npx supabase secrets set` and never committed. Coupons work without any new secret; `DISCORD_WEBHOOK_URL` turns on the alerts.
 
 ## Tests
 
