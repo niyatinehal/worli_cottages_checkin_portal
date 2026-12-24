@@ -25,9 +25,10 @@ const hostSite = import.meta.env.MODE !== 'guest' && !showcaseOnly
 const HostApp = hostSite ? lazy(() => import('./host/HostApp')) : () => null
 const showcase = showcaseOnly || (guestSite && hostSite)
 const SiteApp = showcase ? lazy(() => import('./site/SiteApp')) : () => null
+const OfferPage = showcase ? lazy(() => import('./site/OfferPage')) : () => null
 
 export default function App() {
-  if (showcaseOnly) return <Suspense fallback={null}><SiteApp /></Suspense>
+  if (showcaseOnly) return <Suspense fallback={null}>{/^\/offer\/?$/.test(window.location.pathname) ? <OfferPage /> : <SiteApp />}</Suspense>
   return (
     <BrowserRouter>
       <ToastProvider>
@@ -46,6 +47,7 @@ export default function App() {
               </Route>
               <Route path="/privacy" element={<Privacy />} />
               {showcase && <Route path="/site" element={<Suspense fallback={null}><SiteApp /></Suspense>} />}
+              {showcase && <Route path="/offer" element={<Suspense fallback={null}><OfferPage /></Suspense>} />}
               {hostSite && <Route path="/host/*" element={<Suspense fallback={null}><HostApp /></Suspense>} />}
               <Route path="*" element={<Navigate to="/" replace />} />
             </Routes>

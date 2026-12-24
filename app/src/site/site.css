@@ -121,3 +121,15 @@
   .s-section{padding-block:44px}
   .s-amen{grid-template-columns:1fr}
 }
+
+/* Coupon form and result */
+.s-coupon{width:100%;max-width:520px;background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:20px;display:flex;flex-direction:column;gap:18px}
+.s-coupon #c-code{font-family:var(--f-mono);text-transform:uppercase}
+.s-coupon .linkbtn{align-self:flex-start}
+.s-coupon a.btn-line{color:var(--ink)}
+.s-applied{font-size:22px;line-height:1.3}
+.s-applied:focus{outline:none}
+.s-ref{display:flex;flex-direction:column;gap:2px;background:var(--leaf-soft);border-radius:8px;padding:12px 14px}
+.s-ref span{font-size:13px}
+.s-ref b{font-family:var(--f-mono);font-size:20px;color:var(--leaf)}
+.s-message{background:var(--sunk);border-radius:8px;padding:12px 14px;overflow-wrap:anywhere;user-select:all}

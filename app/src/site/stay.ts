@@ -1,4 +1,9 @@
+import { useSyncExternalStore } from 'react'
 import { addDays } from '../lib/dates'
+
+const noSubscribe = () => () => {}
+/** False while the page is written into HTML at build time and for the first render, then true in the browser. */
+export const useMounted = () => useSyncExternalStore(noSubscribe, () => true, () => false)
 
 export const HOME_LISTING = '1830361434294852387'
 export const HOME_GUESTS = 15

@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { callFunction } from '../lib/api'
 import { addDays, nightsBetween, shortDate, todayIST } from '../lib/dates'
 import { Calendar } from './Calendar'
-import { airbnbLink, type Availability, CONTACT, isFree, stayOptions, takenNights } from './stay'
+import { CouponForm } from './CouponForm'
+import { airbnbLink, type Availability, CONTACT, isFree, stayOptions, takenNights, useMounted } from './stay'
 import './site.css'
 
 // [file, caption, alt, width, height]: sizes stop the page jumping while photos load.
@@ -38,8 +39,6 @@ const faqs: [string, string][] = [
 const amenities = ['Full kitchen', 'Wi-Fi', 'Air conditioning', 'Washing machine & dryer', 'TV', 'Pets welcome',
   'Courtyard, lawns & outdoor seating', 'Farm-to-table breakfast']
 
-const noSubscribe = () => () => {}
-
 type Load = { state: 'loading' } | { state: 'ready'; data: Availability } | { state: 'failed' }
 
 export default function SiteApp() {
@@ -51,7 +50,7 @@ export default function SiteApp() {
   const [listing, setListing] = useState<string | null>(null)
   // The page is written into the HTML at build time, when "today" is a different day. The calendar
   // depends on today, so it only appears once the page is running in the visitor's browser.
-  const mounted = useSyncExternalStore(noSubscribe, () => true, () => false)
+  const mounted = useMounted()
 
   useEffect(() => {
     callFunction<Availability>('availability', {})
@@ -63,6 +62,8 @@ export default function SiteApp() {
   const options = useMemo(() => stayOptions(load.state === 'ready' ? load.data : null), [load])
   const option = options.find((o) => o.listing === listing) ?? options[0]
   const taken = useMemo(() => takenNights(option.blocked), [option])
+  // Coupons are for the whole home, whatever is chosen above.
+  const homeTaken = useMemo(() => takenNights(options[0].blocked), [options])
   const lastDay = load.state === 'ready' ? load.data.to : addDays(today, 365)
   const nights = checkIn && checkOut ? nightsBetween(checkIn, checkOut) : 0
   const ready = !!checkIn && !!checkOut && isFree(checkIn, checkOut, taken)
@@ -202,6 +203,15 @@ export default function SiteApp() {
               <p className="hint">Prices, minimum stay and final availability are shown on Airbnb.</p>
             </aside>
           </div>
+        </section>
+
+        <section className="s-section wrap" id="coupon" aria-labelledby="coupon-h">
+          <div className="s-head">
+            <p className="eyebrow">Coupon</p>
+            <h2 id="coupon-h" className="s-h2">Have a coupon?</h2>
+            <p className="lede">Enter your code and dates. We'll give you a message to send the host on Airbnb, who replies with your special offer for the whole home.</p>
+          </div>
+          {mounted && <CouponForm checkIn={checkIn} checkOut={checkOut} guests={guests} isTaken={(from, to) => !isFree(from, to, homeTaken)} />}
         </section>
 
         <section className="s-section s-gather" id="gather" aria-labelledby="gather-h">
