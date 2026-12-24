@@ -460,7 +460,9 @@
     "get-id-url": { "verify_jwt": false },
     "purge-expired-ids": { "verify_jwt": false },
     "import-booking": { "verify_jwt": false },
-    "availability": { "verify_jwt": false }
+    "availability": { "verify_jwt": false },
+    "claim-coupon": { "verify_jwt": false },
+    "site-coupon": { "verify_jwt": false }
   },
   "edge_runtime": {
     "enabled": true,

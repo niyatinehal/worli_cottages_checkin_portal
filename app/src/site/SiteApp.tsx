@@ -1,8 +1,10 @@
-import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { callFunction } from '../lib/api'
 import { addDays, nightsBetween, shortDate, todayIST } from '../lib/dates'
 import { Calendar } from './Calendar'
-import { airbnbLink, type Availability, CONTACT, isFree, stayOptions, takenNights } from './stay'
+import { CouponForm } from './CouponForm'
+import { Gift } from './Gift'
+import { airbnbLink, type Availability, CONTACT, isFree, stayOptions, takenNights, useMounted } from './stay'
 import './site.css'
 
 // [file, caption, alt, width, height]: sizes stop the page jumping while photos load.
@@ -38,31 +40,36 @@ const faqs: [string, string][] = [
 const amenities = ['Full kitchen', 'Wi-Fi', 'Air conditioning', 'Washing machine & dryer', 'TV', 'Pets welcome',
   'Courtyard, lawns & outdoor seating', 'Farm-to-table breakfast']
 
-const noSubscribe = () => () => {}
-
+type SiteCoupon = { code: string; discount_percent: number }
 type Load = { state: 'loading' } | { state: 'ready'; data: Availability } | { state: 'failed' }
 
 export default function SiteApp() {
   const today = todayIST()
   const [load, setLoad] = useState<Load>({ state: 'loading' })
+  // The coupon every visitor gets, if the host has put one on the site.
+  const [coupon, setCoupon] = useState<SiteCoupon | null>(null)
   const [checkIn, setCheckIn] = useState<string | null>(null)
   const [checkOut, setCheckOut] = useState<string | null>(null)
   const [adults, setAdults] = useState(2)
   const [listing, setListing] = useState<string | null>(null)
   // The page is written into the HTML at build time, when "today" is a different day. The calendar
   // depends on today, so it only appears once the page is running in the visitor's browser.
-  const mounted = useSyncExternalStore(noSubscribe, () => true, () => false)
+  const mounted = useMounted()
 
   useEffect(() => {
     callFunction<Availability>('availability', {})
       .then((data) => setLoad({ state: 'ready', data }))
       .catch(() => setLoad({ state: 'failed' }))
+    // Without it the page still works, with the plain coupon form.
+    callFunction<{ coupon: SiteCoupon | null }>('site-coupon', {}).then((r) => setCoupon(r.coupon), () => {})
   }, [])
 
   const live = load.state === 'ready' && load.data.live
   const options = useMemo(() => stayOptions(load.state === 'ready' ? load.data : null), [load])
   const option = options.find((o) => o.listing === listing) ?? options[0]
   const taken = useMemo(() => takenNights(option.blocked), [option])
+  // Coupons are for the whole home, whatever is chosen above.
+  const homeTaken = useMemo(() => takenNights(options[0].blocked), [options])
   const lastDay = load.state === 'ready' ? load.data.to : addDays(today, 365)
   const nights = checkIn && checkOut ? nightsBetween(checkIn, checkOut) : 0
   const ready = !!checkIn && !!checkOut && isFree(checkIn, checkOut, taken)
@@ -78,6 +85,8 @@ export default function SiteApp() {
       setCheckOut(null)
     }
   }
+
+  const couponStay = { checkIn, checkOut, guests, isTaken: (from: string, to: string) => !isFree(from, to, homeTaken) }
 
   return (
     <div className="site">
@@ -103,6 +112,7 @@ export default function SiteApp() {
             <p className="s-hero-lede">A farm stay with five bedrooms, a courtyard, open lawns and breakfast made with milk from our own herd. Book a single room, or the whole home for up to 15.</p>
             <div className="s-cta">
               <a className="btn btn-primary" href="#dates">Check dates</a>
+              {coupon && <a className="btn s-btn-light" href="#coupon">🎁 Get your coupon</a>}
               <a className="btn s-btn-light" href={airbnbLink()} target="_blank" rel="noopener">View on Airbnb</a>
             </div>
           </div>
@@ -112,6 +122,20 @@ export default function SiteApp() {
           {facts.map(([n, label]) => <li key={label}><b>{n}</b><span>{label}</span></li>)}
           <li><b>1</b><span>working dairy farm</span></li>
         </ul>
+
+        <section className="s-section wrap" id="coupon" aria-labelledby="coupon-h">
+          <div className="s-head">
+            <p className="eyebrow">{coupon ? 'A gift for you' : 'Coupon'}</p>
+            <h2 id="coupon-h" className="s-h2">{coupon ? 'Scratch to get your coupon' : 'Have a coupon?'}</h2>
+            <p className="lede">{coupon
+              ? "Reveal your discount on the whole home, choose your dates and message us on Airbnb. We'll reply with your special price."
+              : "Enter your code and dates. We'll give you a message to send the host on Airbnb, who replies with your special offer for the whole home."}</p>
+          </div>
+          {mounted && (coupon
+            ? <Gift heading="h3" code={coupon.code} percent={coupon.discount_percent} {...couponStay} />
+            : <CouponForm {...couponStay} />)}
+          {coupon && <p className="hint">Have a different code? <a href="/offer">Enter it here</a></p>}
+        </section>
 
         <section className="s-section wrap" id="stay" aria-labelledby="stay-h">
           <div className="s-head">

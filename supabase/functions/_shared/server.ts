@@ -32,7 +32,8 @@ export function clientIp(req: Request): string | null {
   return req.headers.get('cf-connecting-ip') ?? req.headers.get('x-forwarded-for')?.split(',')[0].trim() ?? null
 }
 
-async function hash(text: string): Promise<string> {
+/** Keyed, so a hash can't be matched to an address without our secret. */
+export async function hash(text: string): Promise<string> {
   const key = await crypto.subtle.importKey(
     'raw', new TextEncoder().encode(env('GUEST_TOKEN_SECRET')), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign'])
   const sig = await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(text))
@@ -43,7 +44,7 @@ export async function rateLimit(parts: (string | null)[], max: number, windowSec
   const ok = must(await db.rpc('hit_rate_limit', {
     p_key: await hash(parts.join('|')), p_max: max, p_window_seconds: windowSeconds,
   }).then((r) => ({ data: r.data === null ? null : { ok: r.data as boolean }, error: r.error })))
-  if (!ok.ok) throw new HttpError(429, 'too_many_requests', 'Too many tries. Please wait 10 minutes and try again.')
+  if (!ok.ok) throw new HttpError(429, 'too_many_requests', `Too many tries. Please wait ${windowSeconds / 60} minutes and try again.`)
 }
 
 // ---- guest session ---------------------------------------------------------

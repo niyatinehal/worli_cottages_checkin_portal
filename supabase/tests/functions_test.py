@@ -44,6 +44,8 @@ def check(label, result, code, error=None, ok=lambda b: True):
     return body if isinstance(body, dict) else {}
 
 CLEAN = """
+delete from public.coupon_claims where reference like 'FNTEST30-%';
+delete from public.coupons where code = 'FNTEST30';
 delete from public.access_log where host_id in (select id from auth.users where email like 'fntest-%@example.com');
 delete from public.id_documents d using public.guests g, public.bookings b
   where d.guest_id = g.id and g.booking_id = b.id and b.confirmation_code like 'HMTESTFN%';
@@ -151,6 +153,22 @@ try:
     check('       the link opens the file', curl(link), 200, ok=lambda b: b == 'fake image')
     n = sql(f"select count(*) n from public.access_log where id_document_id='{doc}'")[0]
     check('exactly one view logged', (200, n), 200, ok=lambda b: b['n'] == 1)
+
+    print('\n--- site-coupon')
+    check('good: one coupon or none', call('site-coupon', {}), 200, ok=lambda b: b['coupon'] is None or set(b['coupon']) == {'code', 'discount_percent'})
+
+    print('\n--- claim-coupon')
+    sql("delete from public.rate_limits; insert into public.coupons (code, label, discount_percent, max_guests) values ('FNTEST30', 'Fn test', 30, 4); select 1 as ok;")
+    want = {'code': 'fntest30', 'check_in': day(20), 'check_out': day(22), 'guests': 2}
+    check('good: any letter case', call('claim-coupon', want), 200, ok=lambda b: b['reference'].startswith('FNTEST30-') and b['discount_percent'] == 30)
+    check('bad: unknown code', call('claim-coupon', {**want, 'code': 'FNNOPE'}), 404, 'invalid_code')
+    check('bad: too many guests', call('claim-coupon', {**want, 'guests': 5}), 400, 'too_many_guests')
+    for table in ('coupons', 'coupon_claims'):
+        check(f'bad: {table} read without signing in', curl(f'{URL}/rest/v1/{table}?select=*', '-H', f'apikey: {KEY}'), 401)
+    sql("update public.coupons set active = false where code = 'FNTEST30'; select 1 as ok;")
+    check('bad: paused code looks unknown', call('claim-coupon', want), 404, 'invalid_code')
+    codes = [call('claim-coupon', {**want, 'code': f'FNGUESS{i}'})[0] for i in range(7)]
+    check('11th try in an hour is blocked', (200, codes), 200, ok=lambda b: b == [404] * 6 + [429])
 
     print('\n--- purge-expired-ids')
     cron = ('-H', f"x-cron-secret: {FN['CRON_SECRET']}")

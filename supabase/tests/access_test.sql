@@ -12,9 +12,13 @@ insert into storage.objects (bucket_id, name) values ('guest-ids', 'test/secret.
 do $$
 declare
   t text; n int; who text; blocked boolean; off text;
-  tables text[] := array['hosts','bookings','guests','id_documents','consents','visa_checks','access_log','rate_limits','import_problems'];
+  tables text[] := array['hosts','bookings','guests','id_documents','consents','visa_checks','access_log','rate_limits','import_problems','coupons','coupon_claims','stay_prices'];
 begin
   insert into public.import_problems (message_id, subject, reason, received_at) values ('rls-test', 's', 'r', now());
+  insert into public.coupons (id, code, label, discount_percent) values ('00000000-0000-4000-9000-000000000041', 'RLSTEST', 'Test', 10);
+  insert into public.coupon_claims (coupon_id, reference, check_in, check_out, guests, discount_percent)
+  values ('00000000-0000-4000-9000-000000000041', 'RLSTEST-2222', '2030-01-01', '2030-01-02', 2, 10);
+  insert into public.stay_prices (weekday_price, weekend_price) values (100, 200) on conflict do nothing;
   -- The fixtures exist, so the zero counts below mean "hidden", not "empty".
   if (select count(*) from public.bookings where confirmation_code like 'HMTEST%') < 3 then raise exception 'seed missing'; end if;
 
@@ -66,6 +70,22 @@ begin
     exception when insufficient_privilege then blocked := true; end;
     if blocked <> (who <> 'host') then raise exception '% booking insert wrong', who; end if;
 
+    blocked := false;
+    begin insert into public.coupons (code, label, discount_percent) values ('RLSTEST2', 'Test', 10);
+    exception when insufficient_privilege then blocked := true; end;
+    if blocked <> (who <> 'host') then raise exception '% coupon insert wrong', who; end if;
+    n := 0;
+    begin update public.coupon_claims set status = 'booked' where reference = 'RLSTEST-2222'; get diagnostics n = row_count;
+    exception when insufficient_privilege then null; end;
+    if (n = 1) <> (who = 'host') then raise exception '% claim update wrong', who; end if;
+
+    if who = 'host' then
+      -- Only one coupon is on the site at a time.
+      insert into public.coupons (code, label, discount_percent, on_site) values ('RLSTEST3', 'Test', 10, true);
+      update public.coupons set on_site = true where code = 'RLSTEST';
+      if (select string_agg(code, ',') from public.coupons where on_site) <> 'RLSTEST' then raise exception 'wrong coupon on the site'; end if;
+    end if;
+
     -- The dashboard's functions obey the same rules.
     blocked := false;
     begin perform public.save_booking('00000000-0000-4000-8000-000000000003', 'Demo', '2030-01-01', '2030-01-02', 1, 'direct', null);
@@ -94,6 +114,21 @@ begin
   -- The stranger's call did nothing; only the host's counted.
   if (select checked_by from public.visa_checks where booking_id = '00000000-0000-4000-8000-000000000002')
     is distinct from '00000000-0000-4000-9000-000000000001' then raise exception 'visa check credited wrongly'; end if;
+
+  -- A confirmed Airbnb booking marks the matching claim as booked; cancelling it undoes that.
+  insert into public.coupon_claims (coupon_id, reference, check_in, check_out, guests, discount_percent, status) values
+    ('00000000-0000-4000-9000-000000000041', 'RLSTEST-3333', '2031-03-01', '2031-03-03', 2, 10, 'claimed'),
+    ('00000000-0000-4000-9000-000000000041', 'RLSTEST-4444', '2031-03-01', '2031-03-03', 4, 10, 'offer_sent'),
+    ('00000000-0000-4000-9000-000000000041', 'RLSTEST-5555', '2031-03-01', '2031-03-04', 2, 10, 'offer_sent');
+  insert into public.bookings (confirmation_code, source, lead_name, check_in, check_out, adults, status) values
+    ('HMTESTRLSU', 'airbnb', 'X', '2031-03-01', '2031-03-03', 2, 'unmatched'),
+    ('HMTESTRLSD', 'direct', 'X', '2031-03-01', '2031-03-03', 2, 'link_sent');
+  if exists (select 1 from public.coupon_claims where check_in = '2031-03-01' and booking_id is not null) then raise exception 'claim matched too early'; end if;
+  perform public.import_booking('confirmed', 'HMTESTRLSA', 'X', '2031-03-01', '2031-03-03', 2, 0);
+  select string_agg(reference, ',') into off from public.coupon_claims where check_in = '2031-03-01' and booking_id is not null and status = 'booked';
+  if off is distinct from 'RLSTEST-4444' then raise exception 'wrong claim booked: %', off; end if;
+  perform public.import_booking('cancelled', 'HMTESTRLSA', null, null, null, null, null);
+  if (select status from public.coupon_claims where reference = 'RLSTEST-4444') <> 'expired' then raise exception 'cancelled booking still counts'; end if;
 
   -- Retention date is right, and follows a changed check-out.
   update public.bookings set check_in = '2030-08-29', check_out = '2030-08-31' where confirmation_code = 'HMTEST0001';
