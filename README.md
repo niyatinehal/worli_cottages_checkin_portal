@@ -33,7 +33,7 @@ Leave the box unticked and tap **Copy link**. The link (`https://www.worlicottag
 1. Find the reference from their message (such as `TEST30-7F2K`) under **Claims**. If it isn't there, don't offer the discount.
 2. Check that the dates and guests match their Airbnb message.
 3. Enter the price Airbnb shows for the stay. The dashboard works out the special offer price.
-4. On Airbnb, paste the quick reply from the bottom of the tab, then send a **Special Offer** at that price.
+4. On Airbnb, open the guest's message and send a **Special Offer** with that price as the subtotal. Then tap **Copy message** on the claim and paste it in the chat: Airbnb doesn't show guests the old price or the discount, so this tells them.
 5. Back in the dashboard, tap **Mark offer sent**, then **Mark booked** once they book. Only booked claims count towards a coupon's booking limit.
 
 Claims nobody follows up for 7 days show as expired. You can still mark them. Nothing is sent to Airbnb automatically.

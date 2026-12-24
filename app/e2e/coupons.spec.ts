@@ -229,6 +229,14 @@ test('a host checks a claim and prices the offer', async ({ page, context }) => 
   await expect(claim).toContainText('19–21 Jan 2027 · 2 nights · 6 guests · 30% off')
   await claim.getByLabel('Airbnb price').fill('1,25,000')
   await expect(claim.getByText('Send a special offer at ₹87,500 (30% off)')).toBeVisible()
+  await claim.getByRole('button', { name: 'Copy message' }).click()
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(`Hi! Your coupon TEST30 is confirmed 🎉 You're getting 30% off your stay, 19–21 Jan 2027.
+
+Usual price: ₹1,25,000
+Your price: ₹87,500 (you save ₹37,500)
+
+These prices are before any Airbnb fees and taxes. Tap Book on the special offer in this chat to get this price. It's valid for 24 hours.`)
+  await inspect(page, 'host-offer-message')
   await claim.getByRole('button', { name: 'Mark offer sent' }).click()
   await expect(claim.getByText('Offer sent', { exact: true })).toBeVisible()
   await claim.getByRole('button', { name: 'Mark booked' }).click()

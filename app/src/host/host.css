@@ -76,3 +76,4 @@ dialog.wide{width:min(920px,calc(100vw - 24px))}
 .on-site{display:flex;gap:10px;align-items:flex-start;cursor:pointer}
 .on-site input{width:20px;height:20px;margin:2px 0 0;accent-color:var(--oxide);flex:none}
 .on-site small{display:block}
+.offer-message{white-space:pre-line}

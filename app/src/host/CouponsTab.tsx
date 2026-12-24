@@ -4,7 +4,7 @@ import { useToast } from '../components/Toast'
 import { dateRange, nightsBetween, shortDate } from '../lib/dates'
 import { CopyButton } from './CopyButton'
 import { CouponForm } from './CouponForm'
-import { claimLabels, couponState, loadCoupons, offerLink, offerPrice, QUICK_REPLY, rupees, statusOf, type Claim, type ClaimStatus, type Coupon } from './coupons'
+import { claimLabels, couponState, loadCoupons, offerLink, offerMessage, offerPrice, QUICK_REPLY, rupees, statusOf, type Claim, type ClaimStatus, type Coupon } from './coupons'
 import { supabase } from './supabase'
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
@@ -101,7 +101,7 @@ export function CouponsTab() {
 
 function ClaimCard({ claim: c, onStatus }: { claim: Claim; onStatus: (s: ClaimStatus) => void }) {
   const [price, setPrice] = useState('')
-  const amount = Number(price.replace(/[₹,\s]/g, ''))
+  const amount = Math.round(Number(price.replace(/[₹,\s]/g, '')))
   const [pill, label] = claimLabels[statusOf(c)]
   const actions: [ClaimStatus, string][] = [['offer_sent', 'Mark offer sent'], ['booked', 'Mark booked'], ['rejected', 'Reject']]
   return (
@@ -114,6 +114,11 @@ function ClaimCard({ claim: c, onStatus }: { claim: Claim; onStatus: (s: ClaimSt
       <p role="status" className={amount > 0 ? 'offer' : 'hint'}>
         {amount > 0 ? `Send a special offer at ${rupees(offerPrice(amount, c.discount_percent))} (${c.discount_percent}% off)` : 'Enter the price Airbnb shows for these dates, before fees.'}
       </p>
+      {amount > 0 && <div className="stack-sm">
+        <p className="legend">Message to send with the offer</p>
+        <div className="wa"><div className="bubble offer-message">{offerMessage(c, amount)}</div></div>
+        <div><CopyButton text={offerMessage(c, amount)} label="Copy message" /></div>
+      </div>}
       <div className="row">
         {actions.filter(([s]) => s !== c.status).map(([s, text], i) => (
           <button key={s} type="button" className={`btn btn-sm ${i === 0 && c.status === 'claimed' ? 'btn-primary' : 'btn-line'}`} onClick={() => onStatus(s)}>{text}</button>

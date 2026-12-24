@@ -1,4 +1,4 @@
-import { todayIST } from '../lib/dates'
+import { dateRange, todayIST } from '../lib/dates'
 import { supabase } from './supabase'
 
 export type Coupon = {
@@ -66,5 +66,16 @@ export const offerLink = (code: string) => `https://www.worlicottage.com/offer?c
 
 export const rupees = (n: number) => `₹${n.toLocaleString('en-IN')}`
 export const offerPrice = (price: number, percent: number) => Math.round((price * (100 - percent)) / 100)
+
+/** Airbnb shows the guest only the new price, so this tells them what they saved. */
+export function offerMessage(c: Claim, price: number): string {
+  const offer = offerPrice(price, c.discount_percent)
+  return `Hi! Your coupon ${c.reference.split('-')[0]} is confirmed 🎉 You're getting ${c.discount_percent}% off your stay, ${dateRange(c.check_in, c.check_out)} ${c.check_out.slice(0, 4)}.
+
+Usual price: ${rupees(price)}
+Your price: ${rupees(offer)} (you save ${rupees(price - offer)})
+
+These prices are before any Airbnb fees and taxes. Tap Book on the special offer in this chat to get this price. It's valid for 24 hours.`
+}
 
 export const QUICK_REPLY = "Thanks for reaching out! Your coupon is confirmed. I'm sending you a special offer for your dates now – it'll appear here with a Book button and is valid for 24 hours."
