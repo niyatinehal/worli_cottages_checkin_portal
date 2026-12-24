@@ -133,3 +133,16 @@
 .s-ref span{font-size:13px}
 .s-ref b{font-family:var(--f-mono);font-size:20px;color:var(--leaf)}
 .s-message{background:var(--sunk);border-radius:8px;padding:12px 14px;overflow-wrap:anywhere;user-select:all}
+
+/* Scratch card on /offer?code=... */
+.s-scratch-wrap{display:flex;flex-direction:column;gap:12px;max-width:520px}
+.s-scratch-wrap .linkbtn{align-self:center;min-height:32px}
+.s-scratch{position:relative;height:180px;border-radius:var(--r);overflow:hidden;border:2px dashed var(--oxide);background:var(--surface)}
+.s-prize{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;text-align:center;padding:12px}
+.s-prize b{font-family:var(--f-mono);font-size:clamp(20px,8vw,38px);line-height:1.15;color:var(--oxide);overflow-wrap:anywhere}
+/* touch-action: a finger on the card scratches it instead of scrolling the page. */
+.s-scratch canvas{position:absolute;inset:0;width:100%;height:100%;font-family:var(--f-display);touch-action:none;cursor:grab;transition:opacity .5s}
+.s-scratch.open canvas{opacity:0;pointer-events:none}
+.s-scratch.open .s-prize{animation:s-pop .5s ease-out}
+@keyframes s-pop{0%{transform:scale(.92)}60%{transform:scale(1.05)}100%{transform:none}}
+@media (prefers-reduced-motion:reduce){.s-scratch canvas{transition:none}.s-scratch.open .s-prize{animation:none}}

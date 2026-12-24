@@ -22,7 +22,7 @@ The code can't be changed afterwards, but everything else can. **Pause** stops a
 
 **Share it**
 
-Tap **Copy link** on the coupon. It looks like `https://www.worlicottage.com/offer?code=TEST30` and fills in the code. Guests can also type the code under "Have a coupon?" on the listing site. The site never shows a list of codes.
+Tap **Copy link** on the coupon. It looks like `https://www.worlicottage.com/offer?code=TEST30` and opens as a scratch card: the guest scratches it to reveal the code, then picks dates. Guests can also type the code under "Have a coupon?" on the listing site. The site never shows a list of codes.
 
 **When a guest messages you on Airbnb**
 

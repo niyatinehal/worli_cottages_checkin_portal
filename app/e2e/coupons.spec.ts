@@ -33,6 +33,26 @@ test('a guest uses a coupon link', async ({ page, context }) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write'])
   const { claims } = await site(context)
   await page.goto('/offer?code=test30')
+  await expect(page.getByRole('heading', { name: "You've got a coupon" })).toBeVisible()
+  await expect(apply(page)).toHaveCount(0)
+  await inspect(page, 'offer-scratch')
+
+  // A small scratch isn't enough; rubbing across the card is.
+  const box = (await page.locator('.s-scratch canvas').boundingBox())!
+  const rub = async (...rows: number[]) => {
+    await page.mouse.move(box.x + 5, box.y + box.height * rows[0])
+    await page.mouse.down()
+    for (const row of rows) {
+      await page.mouse.move(box.x + 5, box.y + box.height * row)
+      await page.mouse.move(box.x + box.width - 5, box.y + box.height * row, { steps: 4 })
+    }
+    await page.mouse.up()
+  }
+  await rub(0.5)
+  await expect(apply(page)).toHaveCount(0)
+  await page.screenshot({ path: 'test-results/screens/offer-scratching.png' })
+  await rub(0.2, 0.5, 0.8)
+  await expect(page.getByRole('heading', { name: 'Your code is TEST30.' })).toBeFocused()
   await expect(page.getByLabel('Coupon code')).toHaveValue('TEST30')
   await inspect(page, 'offer-form')
   await apply(page).click()
@@ -60,6 +80,18 @@ test('a guest uses a coupon link', async ({ page, context }) => {
   await expect(page.getByText('Copied. Now paste it to the host on Airbnb.')).toBeVisible()
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(MESSAGE)
   await inspect(page, 'offer-claimed')
+})
+
+test('the scratch card also opens with the keyboard', async ({ page, context }) => {
+  await site(context)
+  await page.goto('/offer?code=TEST30')
+  await page.getByRole('button', { name: 'Or tap to reveal your code' }).press('Enter')
+  await expect(page.getByLabel('Coupon code')).toHaveValue('TEST30')
+
+  // A link without a usable code goes straight to the form.
+  await page.goto('/offer?code=%3Cb%3E')
+  await expect(page.getByLabel('Coupon code')).toHaveValue('')
+  await expect(page.locator('.s-scratch')).toHaveCount(0)
 })
 
 test('refusals are shown next to the right field', async ({ page, context }) => {
