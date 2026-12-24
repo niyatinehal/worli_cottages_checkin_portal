@@ -13,6 +13,7 @@ export type Coupon = {
   max_redemptions: number | null
   blackout_dates: string[]
   active: boolean
+  on_site: boolean
 }
 export type ClaimStatus = 'claimed' | 'offer_sent' | 'booked' | 'expired' | 'rejected'
 export type Claim = {
@@ -29,7 +30,7 @@ export type Claim = {
 
 export async function loadCoupons(): Promise<{ coupons: Coupon[]; claims: Claim[] }> {
   const [coupons, claims] = await Promise.all([
-    supabase.from('coupons').select('id, code, label, discount_percent, valid_from, valid_until, min_nights, max_guests, max_redemptions, blackout_dates, active')
+    supabase.from('coupons').select('id, code, label, discount_percent, valid_from, valid_until, min_nights, max_guests, max_redemptions, blackout_dates, active, on_site')
       .order('created_at', { ascending: false }),
     supabase.from('coupon_claims').select('id, coupon_id, reference, check_in, check_out, guests, discount_percent, status, created_at')
       .order('created_at', { ascending: false }).limit(1000),

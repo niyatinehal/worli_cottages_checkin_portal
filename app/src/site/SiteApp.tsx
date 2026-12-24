@@ -3,6 +3,7 @@ import { callFunction } from '../lib/api'
 import { addDays, nightsBetween, shortDate, todayIST } from '../lib/dates'
 import { Calendar } from './Calendar'
 import { CouponForm } from './CouponForm'
+import { Gift } from './Gift'
 import { airbnbLink, type Availability, CONTACT, isFree, stayOptions, takenNights, useMounted } from './stay'
 import './site.css'
 
@@ -39,11 +40,14 @@ const faqs: [string, string][] = [
 const amenities = ['Full kitchen', 'Wi-Fi', 'Air conditioning', 'Washing machine & dryer', 'TV', 'Pets welcome',
   'Courtyard, lawns & outdoor seating', 'Farm-to-table breakfast']
 
+type SiteCoupon = { code: string; discount_percent: number }
 type Load = { state: 'loading' } | { state: 'ready'; data: Availability } | { state: 'failed' }
 
 export default function SiteApp() {
   const today = todayIST()
   const [load, setLoad] = useState<Load>({ state: 'loading' })
+  // The coupon every visitor gets, if the host has put one on the site.
+  const [coupon, setCoupon] = useState<SiteCoupon | null>(null)
   const [checkIn, setCheckIn] = useState<string | null>(null)
   const [checkOut, setCheckOut] = useState<string | null>(null)
   const [adults, setAdults] = useState(2)
@@ -56,6 +60,8 @@ export default function SiteApp() {
     callFunction<Availability>('availability', {})
       .then((data) => setLoad({ state: 'ready', data }))
       .catch(() => setLoad({ state: 'failed' }))
+    // Without it the page still works, with the plain coupon form.
+    callFunction<{ coupon: SiteCoupon | null }>('site-coupon', {}).then((r) => setCoupon(r.coupon), () => {})
   }, [])
 
   const live = load.state === 'ready' && load.data.live
@@ -79,6 +85,8 @@ export default function SiteApp() {
       setCheckOut(null)
     }
   }
+
+  const couponStay = { checkIn, checkOut, guests, isTaken: (from: string, to: string) => !isFree(from, to, homeTaken) }
 
   return (
     <div className="site">
@@ -104,6 +112,7 @@ export default function SiteApp() {
             <p className="s-hero-lede">A farm stay with five bedrooms, a courtyard, open lawns and breakfast made with milk from our own herd. Book a single room, or the whole home for up to 15.</p>
             <div className="s-cta">
               <a className="btn btn-primary" href="#dates">Check dates</a>
+              {coupon && <a className="btn s-btn-light" href="#coupon">🎁 Get your coupon</a>}
               <a className="btn s-btn-light" href={airbnbLink()} target="_blank" rel="noopener">View on Airbnb</a>
             </div>
           </div>
@@ -113,6 +122,20 @@ export default function SiteApp() {
           {facts.map(([n, label]) => <li key={label}><b>{n}</b><span>{label}</span></li>)}
           <li><b>1</b><span>working dairy farm</span></li>
         </ul>
+
+        <section className="s-section wrap" id="coupon" aria-labelledby="coupon-h">
+          <div className="s-head">
+            <p className="eyebrow">{coupon ? 'A gift for you' : 'Coupon'}</p>
+            <h2 id="coupon-h" className="s-h2">{coupon ? 'Scratch to get your coupon' : 'Have a coupon?'}</h2>
+            <p className="lede">{coupon
+              ? "Reveal your discount on the whole home, choose your dates and message us on Airbnb. We'll reply with your special price."
+              : "Enter your code and dates. We'll give you a message to send the host on Airbnb, who replies with your special offer for the whole home."}</p>
+          </div>
+          {mounted && (coupon
+            ? <Gift heading="h3" code={coupon.code} percent={coupon.discount_percent} {...couponStay} />
+            : <CouponForm {...couponStay} />)}
+          {coupon && <p className="hint">Have a different code? <a href="/offer">Enter it here</a></p>}
+        </section>
 
         <section className="s-section wrap" id="stay" aria-labelledby="stay-h">
           <div className="s-head">
@@ -203,15 +226,6 @@ export default function SiteApp() {
               <p className="hint">Prices, minimum stay and final availability are shown on Airbnb.</p>
             </aside>
           </div>
-        </section>
-
-        <section className="s-section wrap" id="coupon" aria-labelledby="coupon-h">
-          <div className="s-head">
-            <p className="eyebrow">Coupon</p>
-            <h2 id="coupon-h" className="s-h2">Have a coupon?</h2>
-            <p className="lede">Enter your code and dates. We'll give you a message to send the host on Airbnb, who replies with your special offer for the whole home.</p>
-          </div>
-          {mounted && <CouponForm checkIn={checkIn} checkOut={checkOut} guests={guests} isTaken={(from, to) => !isFree(from, to, homeTaken)} />}
         </section>
 
         <section className="s-section s-gather" id="gather" aria-labelledby="gather-h">

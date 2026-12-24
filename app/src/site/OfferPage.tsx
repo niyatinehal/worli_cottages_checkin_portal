@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { callFunction } from '../lib/api'
 import { CouponForm } from './CouponForm'
-import { ScratchCard } from './ScratchCard'
+import { Gift } from './Gift'
 import { type Availability, isFree, takenNights, useMounted } from './stay'
 import './site.css'
 
@@ -41,18 +41,8 @@ const Heading = ({ gift = false }: { gift?: boolean }) => (
 )
 
 function Offer({ code, isTaken }: { code: string; isTaken: (checkIn: string, checkOut: string) => boolean }) {
-  const [revealed, setRevealed] = useState(!code)
-  const next = useRef<HTMLHeadingElement>(null)
-  useEffect(() => { if (code && revealed) next.current?.focus({ preventScroll: true }) }, [code, revealed])
   return <>
     <Heading gift={!!code} />
-    {code && <ScratchCard code={code} onReveal={() => setRevealed(true)} />}
-    {code && revealed && (
-      <div className="s-head s-next">
-        <h2 ref={next} tabIndex={-1} className="s-applied">Your code is {code}. When would you like to stay?</h2>
-        <p className="lede">We'll check your dates, then give you a message to send the host on Airbnb.</p>
-      </div>
-    )}
-    {revealed && <CouponForm heading={code ? 'h3' : 'h2'} code={code} isTaken={isTaken} />}
+    {code ? <Gift heading="h2" code={code} isTaken={isTaken} /> : <CouponForm heading="h2" isTaken={isTaken} />}
   </>
 }

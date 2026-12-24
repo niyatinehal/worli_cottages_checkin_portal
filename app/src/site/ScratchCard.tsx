@@ -6,7 +6,7 @@ const ROWS = 6
 const ENOUGH = 0.45
 
 /** Hides a code under a layer to scratch off. The button does the same for keyboards and screen readers. */
-export function ScratchCard({ code, onReveal }: { code: string; onReveal: () => void }) {
+export function ScratchCard({ code, percent, onReveal }: { code: string; percent?: number; onReveal: () => void }) {
   const canvas = useRef<HTMLCanvasElement>(null)
   const last = useRef<{ x: number; y: number } | null>(null)
   const cleared = useRef(new Set<number>())
@@ -72,6 +72,7 @@ export function ScratchCard({ code, onReveal }: { code: string; onReveal: () => 
     <div className="s-scratch-wrap">
       <div className={`s-scratch${open ? ' open' : ''}`}>
         <div className="s-prize" aria-hidden={!open}>
+          {percent && <strong>{percent}% off</strong>}
           <span>{open ? '🎉 Your coupon code' : 'Your coupon code'}</span>
           <b>{code}</b>
         </div>

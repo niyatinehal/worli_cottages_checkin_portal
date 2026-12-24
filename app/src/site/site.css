@@ -146,3 +146,5 @@
 .s-scratch.open .s-prize{animation:s-pop .5s ease-out}
 @keyframes s-pop{0%{transform:scale(.92)}60%{transform:scale(1.05)}100%{transform:none}}
 @media (prefers-reduced-motion:reduce){.s-scratch canvas{transition:none}.s-scratch.open .s-prize{animation:none}}
+.s-gift{display:flex;flex-direction:column;gap:24px}
+.s-prize strong{font-family:var(--f-display);font-size:30px;line-height:1.1;color:var(--leaf)}

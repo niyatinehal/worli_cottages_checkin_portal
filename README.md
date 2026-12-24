@@ -20,9 +20,13 @@ Decisions and the full spec are in `CLAUDE.md`.
 
 The code can't be changed afterwards, but everything else can. **Pause** stops a code straight away; guests then see "This code isn't valid."
 
-**Share it**
+**Give it to every visitor**
 
-Tap **Copy link** on the coupon. It looks like `https://www.worlicottage.com/offer?code=TEST30` and opens as a scratch card: the guest scratches it to reveal the code, then picks dates. Guests can also type the code under "Have a coupon?" on the listing site. The site never shows a list of codes.
+Tick **Give this coupon to every visitor on the website**. The listing site then shows a scratch card with the discount and code. One coupon can be on the site at a time; ticking another replaces it, and pausing it takes the card away.
+
+**Or give a code to some people only**
+
+Leave the box unticked and tap **Copy link**. The link (`https://www.worlicottage.com/offer?code=TEST30`) opens its own scratch card. The site never shows these codes to other visitors.
 
 **When a guest messages you on Airbnb**
 

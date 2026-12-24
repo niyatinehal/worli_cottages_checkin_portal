@@ -13,7 +13,7 @@ const headers = { 'access-control-allow-origin': '*', 'access-control-allow-head
 const MESSAGE = 'Hi! I have coupon code TEST30 (ref TEST30-7F2K). Dates: 19–21 Jan 2027, 6 guests. Could you send me the special offer?'
 const AIRBNB = 'https://www.airbnb.co.in/rooms/1830361434294852387?check_in=2027-01-19&check_out=2027-01-21&adults=6'
 
-async function site(context: BrowserContext) {
+async function site(context: BrowserContext, coupon: object | null = null) {
   const claims: unknown[] = []
   const reply = { status: 200, body: { reference: 'TEST30-7F2K', discount_percent: 30, label: 'Test coupon', airbnb_url: AIRBNB, message_text: MESSAGE } as object }
   await context.route(`${SUPABASE_URL}/functions/v1/*`, (route) => {
@@ -22,12 +22,14 @@ async function site(context: BrowserContext) {
     if (req.url().endsWith('/availability')) {
       return route.fulfill({ headers, json: { from: day(0), to: day(365), live: true, blocked: [{ start: day(3), end: day(5) }], rooms: [] } })
     }
+    if (req.url().endsWith('/site-coupon')) return route.fulfill({ headers, json: { coupon } })
     claims.push(req.postDataJSON())
     return route.fulfill({ status: reply.status, headers, json: reply.body })
   })
   return { claims, reply }
 }
-const apply = (page: Page) => page.getByRole('button', { name: 'Apply code' })
+const apply = (page: Page) => page.getByRole('button', { name: /^(Apply code|Get my discount)$/ })
+const reveal = (page: Page) => page.getByRole('button', { name: 'Or tap to reveal your code' })
 
 test('a guest uses a coupon link', async ({ page, context }) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write'])
@@ -53,7 +55,7 @@ test('a guest uses a coupon link', async ({ page, context }) => {
   await page.screenshot({ path: 'test-results/screens/offer-scratching.png' })
   await rub(0.2, 0.5, 0.8)
   await expect(page.getByRole('heading', { name: 'Your code is TEST30.' })).toBeFocused()
-  await expect(page.getByLabel('Coupon code')).toHaveValue('TEST30')
+  await expect(page.getByLabel('Coupon code')).toHaveCount(0) // already known, so not asked
   await inspect(page, 'offer-form')
   await apply(page).click()
   await expect(page.getByText('Choose a check-in date.')).toBeVisible()
@@ -85,8 +87,8 @@ test('a guest uses a coupon link', async ({ page, context }) => {
 test('the scratch card also opens with the keyboard', async ({ page, context }) => {
   await site(context)
   await page.goto('/offer?code=TEST30')
-  await page.getByRole('button', { name: 'Or tap to reveal your code' }).press('Enter')
-  await expect(page.getByLabel('Coupon code')).toHaveValue('TEST30')
+  await reveal(page).press('Enter')
+  await expect(apply(page)).toBeVisible()
 
   // A link without a usable code goes straight to the form.
   await page.goto('/offer?code=%3Cb%3E')
@@ -119,7 +121,42 @@ test('refusals are shown next to the right field', async ({ page, context }) => 
   await expect(page.getByRole('alert')).toHaveText('Too many tries. Please wait 60 minutes and try again.')
 })
 
-test('the main page has the same form, and shows no codes', async ({ page, context }) => {
+test('every visitor to the main page gets the coupon', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+  const { claims, reply } = await site(context, { code: 'TEST30', discount_percent: 30 })
+  await page.goto('/site')
+  await page.getByRole('link', { name: 'Get your coupon' }).click()
+  const section = page.getByRole('region', { name: 'Scratch to get your coupon' })
+  await expect(section).toBeInViewport()
+  await inspect(page, 'site-scratch')
+  await reveal(page).click()
+  await expect(section.getByText('30% off', { exact: true })).toBeVisible()
+  await expect(section.getByText('TEST30', { exact: true })).toBeVisible()
+  await expect(section.getByRole('heading', { name: "You've got 30% off." })).toBeFocused()
+  await section.getByLabel('Check-in').fill(day(19))
+  await section.getByLabel('Check-out').fill(day(21))
+  await section.getByLabel('Number of guests').selectOption('6')
+
+  // The host pauses the coupon while the page is open.
+  const ok = { ...reply }
+  Object.assign(reply, { status: 404, body: { error: 'invalid_code', message: "This code isn't valid." } })
+  await apply(page).click()
+  await expect(section.getByRole('alert')).toHaveText("This code isn't valid.")
+  Object.assign(reply, ok)
+
+  await apply(page).click()
+  await expect(section.getByText('TEST30-7F2K', { exact: true })).toBeVisible()
+  expect(claims.at(-1)).toEqual({ code: 'TEST30', check_in: day(19), check_out: day(21), guests: 6 })
+  await section.getByRole('button', { name: 'Copy message' }).click()
+  await expect(section.getByText('Copied.')).toBeVisible()
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(MESSAGE)
+  await expect(section.getByRole('link', { name: 'Open on Airbnb' })).toHaveAttribute('href', AIRBNB)
+  await inspect(page, 'site-claimed')
+  await section.getByRole('button', { name: 'Change dates or guests' }).click()
+  await expect(section.getByLabel('Check-in')).toBeVisible()
+})
+
+test('with no coupon on the site, the main page has the plain form and shows no codes', async ({ page, context }) => {
   const { claims } = await site(context)
   await page.goto('/site')
   const section = page.getByRole('region', { name: 'Have a coupon?' })
@@ -147,7 +184,7 @@ async function dashboard(page: Page) {
   const claim = (id: string, reference: string, more: Row = {}): Row => ({ id, coupon_id: 'c1', reference, check_in: '2027-01-19', check_out: '2027-01-21', guests: 6, discount_percent: 30, status: 'claimed', created_at: ago(1), ...more })
   const tables: Record<string, Row[]> = {
     hosts: [{ id: HOST_ID }],
-    coupons: [{ id: 'c1', code: 'TEST30', label: 'Test coupon', discount_percent: 30, valid_from: day(-10), valid_until: null, min_nights: 1, max_guests: 15, max_redemptions: 5, blackout_dates: [], active: true }],
+    coupons: [{ id: 'c1', code: 'TEST30', label: 'Test coupon', discount_percent: 30, valid_from: day(-10), valid_until: null, min_nights: 1, max_guests: 15, max_redemptions: 5, blackout_dates: [], active: true, on_site: true }],
     coupon_claims: [claim('1', 'TEST30-7F2K'), claim('2', 'TEST30-9ABC', { created_at: ago(8) }), claim('3', 'TEST30-3XYZ', { status: 'booked', created_at: ago(20) })],
   }
   await page.route(`${SUPABASE_URL}/**`, async (route) => {
@@ -226,10 +263,12 @@ test('a host creates, edits and pauses a coupon', async ({ page, context }) => {
   await expect(form.getByText('You already have a coupon with this code.')).toBeVisible()
   await form.getByLabel('Code', { exact: true }).fill('test20')
   await form.getByLabel('Booking limit').fill('3')
+  await form.getByLabel('Give this coupon to every visitor').check()
   await form.getByRole('button', { name: 'Create coupon' }).click()
   const made = card(page, 'TEST20')
   await expect(made.getByText('0 claims · 0 of 3 booked')).toBeVisible()
-  expect(tables.coupons[0]).toMatchObject({ code: 'TEST20', label: 'New Year test', discount_percent: 20, valid_from: day(0), valid_until: null, min_nights: 1, max_guests: 15, max_redemptions: 3, blackout_dates: ['2027-12-31'] })
+  expect(tables.coupons[0]).toMatchObject({ code: 'TEST20', label: 'New Year test', discount_percent: 20, valid_from: day(0), valid_until: null, min_nights: 1, max_guests: 15, max_redemptions: 3, blackout_dates: ['2027-12-31'], on_site: true })
+  await expect(made.getByText('On the website')).toBeVisible()
 
   await made.getByRole('button', { name: 'Copy link' }).click()
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('https://www.worlicottage.com/offer?code=TEST20')

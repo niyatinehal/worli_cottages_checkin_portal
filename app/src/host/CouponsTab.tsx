@@ -53,7 +53,7 @@ export function CouponsTab() {
           return (
             <li className="card" key={c.id} aria-label={c.code}>
               <div className="row between"><b className="mono">{c.code}</b><span className={`pill ${pill}`}>{label}</span></div>
-              <p><b>{c.discount_percent}% off</b> · {c.label}</p>
+              <p><b>{c.discount_percent}% off</b> · {c.label}{c.on_site && ' · On the website'}</p>
               <p className="hint">
                 {c.valid_until ? `Use from ${shortDate(c.valid_from)} to ${shortDate(c.valid_until)} ${c.valid_until.slice(0, 4)}` : `Use from ${shortDate(c.valid_from)}, no end date`}
                 {' · '}{plural(c.min_nights, 'night')} or more · up to {plural(c.max_guests, 'guest')}

@@ -73,3 +73,6 @@ dialog.wide{width:min(920px,calc(100vw - 24px))}
 .chips{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:8px;font-size:13.5px}
 .chips li{background:var(--sunk);border-radius:8px;padding:2px 4px 2px 10px;display:flex;align-items:center;gap:4px}
 .chips button{background:none;border:0;cursor:pointer;min-width:32px;min-height:32px;font-size:18px}
+.on-site{display:flex;gap:10px;align-items:flex-start;cursor:pointer}
+.on-site input{width:20px;height:20px;margin:2px 0 0;accent-color:var(--oxide);flex:none}
+.on-site small{display:block}

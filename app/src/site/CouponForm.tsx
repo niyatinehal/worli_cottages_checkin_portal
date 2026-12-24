@@ -14,8 +14,10 @@ const fieldOf: Record<string, Key> = {
 }
 
 /** Checks a coupon code, then shows the guest what to send the host on Airbnb. */
-export function CouponForm({ code: givenCode = '', checkIn: pickedIn, checkOut: pickedOut, guests: pickedGuests = 2, isTaken, heading = 'h3' }: {
+export function CouponForm({ code: givenCode = '', checkIn: pickedIn, checkOut: pickedOut, guests: pickedGuests = 2, isTaken, heading = 'h3', given = false }: {
   code?: string
+  /** The guest already has the code from the scratch card, so don't ask for it. */
+  given?: boolean
   /** Dates and guests already chosen on the page. The guest can still change them here. */
   checkIn?: string | null
   checkOut?: string | null
@@ -63,12 +65,12 @@ export function CouponForm({ code: givenCode = '', checkIn: pickedIn, checkOut: 
     setBusy(false)
   }
 
-  if (claim) return <Claimed claim={claim} level={heading} onAgain={() => { setClaim(undefined); setCode('') }} />
+  if (claim) return <Claimed claim={claim} level={heading} again={given ? 'Change dates or guests' : 'Use a different code'} onAgain={() => { setClaim(undefined); if (!given) setCode('') }} />
   return (
     <form className="s-coupon" onSubmit={submit} noValidate>
-      <Field id="c-code" label="Coupon code" error={errors.code}>
+      {!given && <Field id="c-code" label="Coupon code" error={errors.code}>
         <input type="text" value={code} onChange={(e) => { setCode(e.target.value.toUpperCase()); setErrors({}) }} autoComplete="off" autoCapitalize="characters" spellCheck={false} maxLength={20} />
-      </Field>
+      </Field>}
       <div className="grid2">
         <Field id="c-checkIn" label="Check-in" error={errors.checkIn}>
           <input type="date" value={checkIn} min={tomorrow} onChange={(e) => { setIn(e.target.value); setErrors({}) }} />
@@ -82,13 +84,13 @@ export function CouponForm({ code: givenCode = '', checkIn: pickedIn, checkOut: 
           {Array.from({ length: HOME_GUESTS }, (_, i) => i + 1).map((n) => <option key={n} value={n}>{n} {n === 1 ? 'guest' : 'guests'}</option>)}
         </select>
       </Field>
-      {errors.form && <p className="err" role="alert">{errors.form}</p>}
-      <button type="submit" className="btn btn-primary s-book-btn" disabled={busy}>{busy ? 'Checking…' : 'Apply code'}</button>
+      {(errors.form || (given && errors.code)) && <p className="err" role="alert">{errors.form || errors.code}</p>}
+      <button type="submit" className="btn btn-primary s-book-btn" disabled={busy}>{busy ? 'Checking…' : given ? 'Get my discount' : 'Apply code'}</button>
     </form>
   )
 }
 
-function Claimed({ claim: c, level: Heading, onAgain }: { claim: Claim; level: 'h2' | 'h3'; onAgain: () => void }) {
+function Claimed({ claim: c, level: Heading, again, onAgain }: { claim: Claim; level: 'h2' | 'h3'; again: string; onAgain: () => void }) {
   const heading = useRef<HTMLHeadingElement>(null)
   const [copied, setCopied] = useState('')
   useEffect(() => heading.current?.focus(), [])
@@ -112,7 +114,7 @@ function Claimed({ claim: c, level: Heading, onAgain }: { claim: Claim; level: '
         <p className="note"><strong>Tap "Contact host" and send the message.</strong><span>Don't tap Reserve first, or you'll pay the full price.</span></p>
         <a className="btn btn-line s-book-btn" href={c.airbnb_url} target="_blank" rel="noopener">Open on Airbnb</a>
       </div>
-      <button type="button" className="linkbtn" onClick={onAgain}>Use a different code</button>
+      <button type="button" className="linkbtn" onClick={onAgain}>{again}</button>
     </div>
   )
 }

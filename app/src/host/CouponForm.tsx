@@ -13,6 +13,7 @@ export function CouponForm({ coupon, onClose, onSaved }: { coupon: Coupon | null
     nights: String(coupon?.min_nights ?? 1), guests: String(coupon?.max_guests ?? 15), limit: String(coupon?.max_redemptions ?? ''),
   })
   const [blackout, setBlackout] = useState(coupon?.blackout_dates ?? [])
+  const [onSite, setOnSite] = useState(coupon?.on_site ?? false)
   const [day, setDay] = useState('')
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [busy, setBusy] = useState(false)
@@ -49,7 +50,7 @@ export function CouponForm({ coupon, onClose, onSaved }: { coupon: Coupon | null
     const row = {
       label: f.label.trim(), discount_percent: percent, valid_from: f.from, valid_until: f.until || null,
       // A date picked but not added is still meant.
-      min_nights: nights, max_guests: guests, max_redemptions: limit, blackout_dates: withDay(blackout, day),
+      min_nights: nights, max_guests: guests, max_redemptions: limit, blackout_dates: withDay(blackout, day), on_site: onSite,
     }
     const { error } = coupon
       ? await supabase.from('coupons').update(row).eq('id', coupon.id)
@@ -103,6 +104,8 @@ export function CouponForm({ coupon, onClose, onSaved }: { coupon: Coupon | null
             </ul>
           )}
         </div>
+        <label className="on-site"><input type="checkbox" checked={onSite} onChange={(e) => setOnSite(e.target.checked)} />
+          <span>Give this coupon to every visitor on the website<small className="hint">It replaces the one shown there now.</small></span></label>
         {errors.form && <p className="err" role="alert">{errors.form}</p>}
         <button type="submit" className="btn btn-primary" disabled={busy}>{busy ? 'Saving…' : coupon ? 'Save changes' : 'Create coupon'}</button>
       </form>
