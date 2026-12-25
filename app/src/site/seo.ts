@@ -80,11 +80,11 @@ export const llmsTxt = () => `# Worli Cottage
 - Farm-to-table breakfast made with milk, curd and butter from the farm.
 - Central courtyard, lawns, outdoor seating, kitchen, Wi-Fi, air conditioning, washing machine and dryer.
 - Pets are welcome.
-- Bookings and payment are on Airbnb.
+- Book and pay on the website. Free cancellation until 7 days before check-in.
 - Open to workshops, dinners and retreats hosted by chefs, facilitators, artists and small communities.
 
 ## Links
 
-- [Website](${SITE_URL}/): photos, availability calendar and FAQ
-- [Airbnb listing](${LISTING_URL}): prices, availability and booking
+- [Website](${SITE_URL}/): photos, prices, availability, booking and FAQ
+- [Terms, refunds and privacy](${SITE_URL}/terms)
 `

@@ -10,12 +10,13 @@ import { CopyButton } from './CopyButton'
 import { CouponsTab } from './CouponsTab'
 import { IdViewer } from './IdViewer'
 import { supabase } from './supabase'
+import { WebsiteTab } from './WebsiteTab'
 
 type Form = { booking: HostBooking | null }
 
 export function Dashboard({ email }: { email: string }) {
   const [when, setWhen] = useState<'upcoming' | 'past'>('upcoming')
-  const [coupons, setCoupons] = useState(false)
+  const [section, setSection] = useState<'stays' | 'website' | 'coupons'>('stays')
   const [bookings, setBookings] = useState<HostBooking[]>()
   const [problems, setProblems] = useState<ImportProblem[]>([])
   const [failed, setFailed] = useState(false)
@@ -82,17 +83,17 @@ export function Dashboard({ email }: { email: string }) {
           <button type="button" className="btn btn-line btn-sm" onClick={() => supabase.auth.signOut()}>Sign out</button></span>
       </div>
       <div className="host-head">
-        <div className="stack-sm"><span className="eyebrow">Host dashboard</span><h1 className="h1">{coupons ? 'Coupons' : when === 'upcoming' ? 'Upcoming check-ins' : 'Past stays'}</h1></div>
-        {!coupons && <button type="button" className="btn btn-primary" onClick={() => setForm({ booking: null })}>Add booking</button>}
+        <div className="stack-sm"><span className="eyebrow">Host dashboard</span><h1 className="h1">{section === 'coupons' ? 'Coupons' : section === 'website' ? 'Website' : when === 'upcoming' ? 'Upcoming check-ins' : 'Past stays'}</h1></div>
+        {section === 'stays' && <button type="button" className="btn btn-primary" onClick={() => setForm({ booking: null })}>Add booking</button>}
       </div>
 
-      {!coupons && when === 'upcoming' && <div className="stats">{stats.map(([n, label]) => <div className="stat" key={label}><b>{bookings ? n : '–'}</b><span>{label}</span></div>)}</div>}
-      {!coupons && when === 'upcoming' && toConfirm > 0 && (
+      {section === 'stays' && when === 'upcoming' && <div className="stats">{stats.map(([n, label]) => <div className="stat" key={label}><b>{bookings ? n : '–'}</b><span>{label}</span></div>)}</div>}
+      {section === 'stays' && when === 'upcoming' && toConfirm > 0 && (
         <div className="note"><strong>{toConfirm === 1 ? '1 booking to confirm' : `${toConfirm} bookings to confirm`}</strong>
           <span>A guest started check-in with a code that isn't on your list. Open it, compare it with Airbnb, then confirm.</span></div>
       )}
 
-      {!coupons && problems.map((p) => (
+      {section === 'stays' && problems.map((p) => (
         <div className="note" key={p.id}><strong>Couldn't read an Airbnb email</strong><span>{p.reason}</span><span className="hint">"{p.subject}"</span>
           <button type="button" className="btn btn-line btn-sm" style={{ alignSelf: 'flex-start', marginTop: 6 }}
             onClick={() => act(supabase.from('import_problems').update({ dismissed_at: new Date().toISOString() }).eq('id', p.id), 'Dismissed')}>Dismiss</button></div>
@@ -100,12 +101,13 @@ export function Dashboard({ email }: { email: string }) {
 
       <div className="tabs" role="group" aria-label="Sections">
         {(['upcoming', 'past'] as const).map((w) => (
-          <button key={w} type="button" aria-pressed={!coupons && when === w} onClick={() => { setCoupons(false); if (w !== when) { setBookings(undefined); setWhen(w) } }}>{w === 'upcoming' ? 'Upcoming' : 'Past'}</button>
+          <button key={w} type="button" aria-pressed={section === 'stays' && when === w} onClick={() => { setSection('stays'); if (w !== when) { setBookings(undefined); setWhen(w) } }}>{w === 'upcoming' ? 'Upcoming' : 'Past'}</button>
         ))}
-        <button type="button" aria-pressed={coupons} onClick={() => setCoupons(true)}>Coupons</button>
+        <button type="button" aria-pressed={section === 'website'} onClick={() => setSection('website')}>Website</button>
+        <button type="button" aria-pressed={section === 'coupons'} onClick={() => setSection('coupons')}>Coupons</button>
       </div>
 
-      {coupons ? <CouponsTab /> : <>
+      {section === 'coupons' ? <CouponsTab /> : section === 'website' ? <WebsiteTab /> : <>
       {failed && <p className="err" role="alert">Couldn't load bookings. <button type="button" className="linkbtn" onClick={refresh}>Try again</button></p>}
       <div className="host-body">
         <div className="tablebox" tabIndex={0} role="region" aria-label="Bookings">

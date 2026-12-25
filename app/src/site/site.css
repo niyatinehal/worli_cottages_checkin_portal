@@ -122,17 +122,15 @@
   .s-amen{grid-template-columns:1fr}
 }
 
-/* Coupon form and result */
+/* Cards for forms and results */
 .s-coupon{width:100%;max-width:520px;background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:20px;display:flex;flex-direction:column;gap:18px}
-.s-coupon #c-code{font-family:var(--f-mono);text-transform:uppercase}
 .s-coupon .linkbtn{align-self:flex-start}
 .s-coupon a.btn-line{color:var(--ink)}
 .s-applied{font-size:22px;line-height:1.3}
-.s-applied:focus{outline:none}
+.s-applied:focus,.s-cal-wrap .note:focus{outline:none}
 .s-ref{display:flex;flex-direction:column;gap:2px;background:var(--leaf-soft);border-radius:8px;padding:12px 14px}
 .s-ref span{font-size:13px}
 .s-ref b{font-family:var(--f-mono);font-size:20px;color:var(--leaf)}
-.s-message{background:var(--sunk);border-radius:8px;padding:12px 14px;overflow-wrap:anywhere;user-select:all}
 
 /* Scratch card on /offer?code=... */
 .s-scratch-wrap{display:flex;flex-direction:column;gap:12px;max-width:520px}
@@ -148,3 +146,18 @@
 @media (prefers-reduced-motion:reduce){.s-scratch canvas{transition:none}.s-scratch.open .s-prize{animation:none}}
 .s-gift{display:flex;flex-direction:column;gap:24px}
 .s-prize strong{font-family:var(--f-display);font-size:30px;line-height:1.1;color:var(--leaf)}
+
+/* Price, coupon and details */
+#b-coupon{font-family:var(--f-mono);text-transform:uppercase}
+.s-code-form{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:end}
+.s-code{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.s-sum{margin:0;display:flex;flex-direction:column;gap:8px}
+.s-sum div{display:flex;justify-content:space-between;gap:16px}
+.s-sum dt{color:var(--muted)}
+.s-sum dd{margin:0;text-align:right;font-variant-numeric:tabular-nums}
+.s-sum .s-off dt,.s-sum .s-off dd{color:var(--leaf);font-weight:600}
+.s-sum .s-total{border-top:1px solid var(--line);padding-top:10px;font-size:18px}
+.s-sum .s-total dt,.s-sum .s-total dd{color:var(--ink);font-weight:700}
+.s-accept{display:flex;gap:10px;align-items:flex-start;cursor:pointer}
+.s-accept input{width:20px;height:20px;margin:1px 0 0;accent-color:var(--oxide);flex:none}
+.s-terms{max-width:68ch}

@@ -1,66 +1,53 @@
-// Public: the showcase site (worlicottage.com) asks which nights are taken.
+// Public: the listing site asks what can be booked, at what price, and which nights are taken.
 // Returns date ranges only. No names, codes or guest counts.
-// Sources: the Airbnb calendar exports of all listings (secret AIRBNB_ICAL_URL) and direct bookings in our own table.
+// Sources: the Airbnb calendar exports of all listings, our own direct bookings, and dates held while someone pays.
 import { z } from '../_shared/deps.ts'
-import { serve } from '../_shared/http.ts'
-import { clientIp, db, rateLimit } from '../_shared/server.ts'
-import { addDays, feedsOf, parseIcal, type Range, window } from './ical.ts'
+import { airbnbBlocks, airbnbFeeds, HOME_LISTING } from '../_shared/feeds.ts'
+import { must, serve } from '../_shared/http.ts'
+import { addDays, type Range, window } from '../_shared/ical.ts'
+import { clientIp, db, rateLimit, todayIST } from '../_shared/server.ts'
 
-const CACHE_MS = 30 * 60_000
-// The whole-home listing. Every other export link is a room inside it.
-const HOME_LISTING = Deno.env.get('HOME_LISTING_ID') ?? '1830361434294852387'
-
-type Feed = { listing: string; ranges: Range[] }
-let cache: { at: number; feeds: Feed[] } | null = null
-
-/**
- * Airbnb's feeds, cached for 30 minutes. AIRBNB_ICAL_URL holds one `listing=link` entry per listing (the whole
- * home and each room), separated by commas, in the order the rooms should be shown (see feedsOf).
- * All or nothing: a missing feed could show a booked night as free, so any failure means `ok: false`
- * unless an earlier copy exists.
- */
-async function airbnbFeeds(): Promise<{ feeds: Feed[]; ok: boolean }> {
-  const urls = feedsOf(Deno.env.get('AIRBNB_ICAL_URL') ?? '')
-  if (urls.length === 0) return { feeds: [], ok: false }
-  if (cache && Date.now() - cache.at < CACHE_MS) return { feeds: cache.feeds, ok: true }
-  try {
-    const feeds = await Promise.all(urls.map(async ({ listing, url }, i) => {
-      const res = await fetch(url, { signal: AbortSignal.timeout(8000) })
-      if (!res.ok) throw new Error(`Airbnb calendar ${i + 1} answered ${res.status}`)
-      return { listing: listing ?? `unknown-${i + 1}`, ranges: parseIcal(await res.text()) }
-    }))
-    cache = { at: Date.now(), feeds }
-    return { feeds, ok: true }
-  } catch (e) {
-    console.error(e instanceof Error ? e.message : String(e))
-    return cache ? { feeds: cache.feeds, ok: true } : { feeds: [], ok: false }
-  }
-}
+type Held = Range & { option: string | null }
 
 serve(z.object({}).strict(), async (_body, req) => {
   await rateLimit(['availability', clientIp(req)], 60)
-  const today = new Date(Date.now() + 5.5 * 3600_000).toISOString().slice(0, 10)
+  const today = todayIST()
   const until = addDays(today, 365)
 
-  const airbnb = await airbnbFeeds()
-  const { data, error } = await db.from('bookings').select('check_in, check_out')
-    .eq('source', 'direct').not('check_in', 'is', null).gt('check_out', today)
-  if (error) throw new Error(error.message)
-  // Direct bookings don't say which room, so they hold the whole place.
-  const direct = (data ?? []).map((b) => ({ start: b.check_in as string, end: b.check_out as string }))
-
+  const [airbnb, options, bookings, holds] = await Promise.all([
+    airbnbFeeds(),
+    db.from('stay_options').select('id, name, is_home, listing, max_guests, weekday_price, weekend_price, cleaning_fee, active').order('sort').then(must),
+    db.from('bookings').select('check_in, check_out, stay_option_id')
+      .eq('source', 'direct').neq('status', 'cancelled').not('check_in', 'is', null).gt('check_out', today).then(must),
+    db.from('stay_orders').select('check_in, check_out, stay_option_id')
+      .eq('status', 'held').gt('hold_until', new Date().toISOString()).then(must),
+  ])
+  const home = options.find((o) => o.is_home)?.id
+  // A direct booking without an option holds the whole place.
+  const held: Held[] = [...bookings, ...holds].map((b) => ({ start: b.check_in, end: b.check_out, option: b.stay_option_id }))
+  const directFor = (id: string | undefined) =>
+    held.filter((h) => id === home || h.option === null || h.option === home || h.option === id).map(({ start, end }) => ({ start, end }))
   const homeOwn = airbnb.feeds.filter((f) => f.listing === HOME_LISTING).flatMap((f) => f.ranges)
-  const rooms = airbnb.feeds.filter((f) => f.listing !== HOME_LISTING)
 
   return {
     from: today,
     to: until,
-    // false means the Airbnb calendars couldn't be read, so the site should not claim dates are free.
+    // false means the Airbnb calendars couldn't be read, so nothing can be booked safely.
     live: airbnb.ok,
-    home: HOME_LISTING,
-    // The whole home is taken when it, or any room in it, is booked.
-    blocked: window([...airbnb.feeds.flatMap((f) => f.ranges), ...direct], today, until),
-    // A room is taken when it, or the whole home, is booked.
-    rooms: rooms.map((r) => ({ listing: r.listing, blocked: window([...r.ranges, ...homeOwn, ...direct], today, until) })),
+    options: options.filter((o) => o.active).flatMap((o) => {
+      const blocks = airbnbBlocks(airbnb.feeds, o.listing, o.is_home)
+      // On sale only while its Airbnb calendar can be checked.
+      return airbnb.ok && !blocks ? [] : [{
+        id: o.id, name: o.name, guests: o.max_guests,
+        weekday_price: o.weekday_price, weekend_price: o.weekend_price, cleaning_fee: o.cleaning_fee,
+        blocked: window([...(blocks ?? []), ...directFor(o.id)], today, until),
+      }]
+    }),
+    // The site before direct booking reads these two. Remove them once it is replaced.
+    blocked: window([...airbnb.feeds.flatMap((f) => f.ranges), ...directFor(home)], today, until),
+    rooms: airbnb.feeds.filter((f) => f.listing !== HOME_LISTING).map((r) => ({
+      listing: r.listing,
+      blocked: window([...r.ranges, ...homeOwn, ...directFor(options.find((o) => o.listing === r.listing)?.id)], today, until),
+    })),
   }
 })
