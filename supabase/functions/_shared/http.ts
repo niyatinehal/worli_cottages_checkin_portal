@@ -28,9 +28,14 @@ function headers(req: Request): Record<string, string> {
   }
 }
 
-/** Serves one JSON POST endpoint: CORS, body validation and error replies. */
-export function serve<T>(schema: z.ZodType<T>, handler: (body: T, req: Request) => Promise<unknown>) {
-  Deno.serve(async (req) => {
+type Handler<T> = (body: T, req: Request) => Promise<unknown>
+
+/** Serves one JSON POST endpoint. */
+export const serve = <T>(schema: z.ZodType<T>, handler: Handler<T>) => Deno.serve(answer(schema, handler))
+
+/** Answers one JSON POST request: CORS, body validation and error replies. */
+export function answer<T>(schema: z.ZodType<T>, handler: Handler<T>) {
+  return async (req: Request): Promise<Response> => {
     const reply = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: headers(req) })
     if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: headers(req) })
     try {
@@ -58,7 +63,7 @@ export function serve<T>(schema: z.ZodType<T>, handler: (body: T, req: Request) 
       console.error(e instanceof Error ? e.message : JSON.stringify(e))
       return reply(500, { error: 'server_error', message: 'Something went wrong. Please try again.' })
     }
-  })
+  }
 }
 
 /** Unwraps a Supabase result, turning a database error into a 500. */

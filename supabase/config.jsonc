@@ -461,7 +461,12 @@
     "purge-expired-ids": { "verify_jwt": false },
     "import-booking": { "verify_jwt": false },
     "availability": { "verify_jwt": false },
-    "claim-coupon": { "verify_jwt": false },
+    "quote": { "verify_jwt": false },
+    "create-booking": { "verify_jwt": false },
+    "booking-status": { "verify_jwt": false },
+    "cancel-booking": { "verify_jwt": false },
+    "razorpay-webhook": { "verify_jwt": false },
+    "calendar-feed": { "verify_jwt": false },
     "site-coupon": { "verify_jwt": false }
   },
   "edge_runtime": {

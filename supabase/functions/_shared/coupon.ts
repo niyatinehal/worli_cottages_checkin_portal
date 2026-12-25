@@ -1,4 +1,5 @@
-import { HttpError } from '../_shared/http.ts'
+import { HttpError, must } from './http.ts'
+import { db } from './server.ts'
 
 export type Coupon = {
   id: string
@@ -26,7 +27,7 @@ export function checkDates(stay: Stay, today: string) {
   if (nightsOf(stay) > 90) refuse('bad_check_out', 'Stays can be up to 90 nights.')
 }
 
-/** Whether the code can be used at all today. `booked` is how many claims on it ended in a booking. */
+/** Whether the code can be used at all today. `booked` is how many bookings have used it. */
 export function checkOpen(coupon: Coupon | null, booked: number, today: string): asserts coupon is Coupon {
   // A paused code looks the same as one that never existed.
   if (!coupon?.active) throw new HttpError(404, 'invalid_code', "This code isn't valid.")
@@ -47,24 +48,15 @@ export function checkCoupon(coupon: Coupon | null, stay: Stay, booked: number, t
   }
 }
 
-// Without characters that are easy to mix up when read aloud: 0/O, 1/I/L.
-const LETTERS = '23456789ABCDEFGHJKMNPQRSTUVWXYZ'
-export const newReference = (code: string) =>
-  `${code}-${[...crypto.getRandomValues(new Uint32Array(4))].map((n) => LETTERS[n % LETTERS.length]).join('')}`
-
-/** "19–21 Jan 2027", "30 Jan – 2 Feb 2027" or "30 Dec 2026 – 2 Jan 2027". */
-export function dateText(from: string, to: string): string {
-  const format = (iso: string, options: Intl.DateTimeFormatOptions) =>
-    new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', day: 'numeric', ...options }).format(new Date(iso))
-  const full = format(to, { month: 'short', year: 'numeric' })
-  if (from.slice(0, 7) === to.slice(0, 7)) return `${Number(from.slice(8))}–${full}`
-  return `${format(from, from.slice(0, 4) === to.slice(0, 4) ? { month: 'short' } : { month: 'short', year: 'numeric' })} – ${full}`
+const COLUMNS = 'id, code, label, discount_percent, valid_from, valid_until, min_nights, max_guests, max_redemptions, blackout_dates, active'
+export async function findCoupon(column: 'code' | 'on_site', value: string | boolean): Promise<Coupon | null> {
+  const { data, error } = await db.from('coupons').select(COLUMNS).eq(column, value).maybeSingle()
+  if (error) throw new Error(error.message)
+  return data as Coupon | null
 }
 
-/** For the guest to paste into Airbnb. No links: Airbnb hides or blocks them. */
-export const messageText = (code: string, reference: string, s: Stay) =>
-  `Hi! I have coupon code ${code} (ref ${reference}). Dates: ${dateText(s.check_in, s.check_out)}, ${s.guests} ${s.guests === 1 ? 'guest' : 'guests'}. Could you send me the special offer?`
-
-/** Airbnb's own "Message host" page for the listing, with the stay filled in. Guests who aren't logged in log in first. */
-export const airbnbUrl = (listing: string, s: Stay) =>
-  `https://www.airbnb.co.in/contact_host/${listing}/send_message?check_in=${s.check_in}&check_out=${s.check_out}&adults=${s.guests}`
+/** Bookings made with the coupon, and people paying with it right now. Only counted when it has a limit. */
+export async function couponUses(coupon: Coupon): Promise<number> {
+  if (!coupon.max_redemptions) return 0
+  return must(await db.rpc('coupon_uses', { p_coupon: coupon.id }).then((r) => ({ data: r.data === null ? null : { n: r.data as number }, error: r.error }))).n
+}
