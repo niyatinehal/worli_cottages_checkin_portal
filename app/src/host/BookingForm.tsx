@@ -1,7 +1,8 @@
 import { useState, type FormEvent } from 'react'
 import { Field } from '../components/Field'
 import { addDays, todayIST } from '../lib/dates'
-import { cleanPhone, type HostBooking } from './bookings'
+import { cleanPhone } from '../lib/phone'
+import type { HostBooking } from './bookings'
 import { Dialog } from './Dialog'
 import { supabase } from './supabase'
 

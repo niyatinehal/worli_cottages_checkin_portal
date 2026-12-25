@@ -26,9 +26,16 @@ const HostApp = hostSite ? lazy(() => import('./host/HostApp')) : () => null
 const showcase = showcaseOnly || (guestSite && hostSite)
 const SiteApp = showcase ? lazy(() => import('./site/SiteApp')) : () => null
 const OfferPage = showcase ? lazy(() => import('./site/OfferPage')) : () => null
+const BookingPage = showcase ? lazy(() => import('./site/BookingPage')) : () => null
+const TermsPage = showcase ? lazy(() => import('./site/TermsPage')) : () => null
+/** The showcase's pages besides the homepage. Each is also written into HTML by scripts/prerender-site.mjs. */
+const sitePages = { '/offer': OfferPage, '/booking': BookingPage, '/terms': TermsPage }
 
 export default function App() {
-  if (showcaseOnly) return <Suspense fallback={null}>{/^\/offer\/?$/.test(window.location.pathname) ? <OfferPage /> : <SiteApp />}</Suspense>
+  if (showcaseOnly) {
+    const Shown = sitePages[window.location.pathname.replace(/\/$/, '') as keyof typeof sitePages] ?? SiteApp
+    return <Suspense fallback={null}><Shown /></Suspense>
+  }
   return (
     <BrowserRouter>
       <ToastProvider>
@@ -47,7 +54,7 @@ export default function App() {
               </Route>
               <Route path="/privacy" element={<Privacy />} />
               {showcase && <Route path="/site" element={<Suspense fallback={null}><SiteApp /></Suspense>} />}
-              {showcase && <Route path="/offer" element={<Suspense fallback={null}><OfferPage /></Suspense>} />}
+              {showcase && Object.entries(sitePages).map(([path, Shown]) => <Route key={path} path={path} element={<Suspense fallback={null}><Shown /></Suspense>} />)}
               {hostSite && <Route path="/host/*" element={<Suspense fallback={null}><HostApp /></Suspense>} />}
               <Route path="*" element={<Navigate to="/" replace />} />
             </Routes>

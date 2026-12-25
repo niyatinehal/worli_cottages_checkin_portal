@@ -69,11 +69,10 @@ dialog.wide{width:min(920px,calc(100vw - 24px))}
 .cards{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(340px,100%),1fr));gap:12px}
 .card{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:16px;display:flex;flex-direction:column;gap:10px;font-size:14px;min-width:0}
 .card p{margin:0}
-.offer{color:var(--leaf);font-weight:600}
 .chips{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:8px;font-size:13.5px}
 .chips li{background:var(--sunk);border-radius:8px;padding:2px 4px 2px 10px;display:flex;align-items:center;gap:4px}
 .chips button{background:none;border:0;cursor:pointer;min-width:32px;min-height:32px;font-size:18px}
 .on-site{display:flex;gap:10px;align-items:flex-start;cursor:pointer}
 .on-site input{width:20px;height:20px;margin:2px 0 0;accent-color:var(--oxide);flex:none}
 .on-site small{display:block}
-.offer-message{white-space:pre-line}
+.how-to{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px}

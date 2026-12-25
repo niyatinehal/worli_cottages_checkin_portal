@@ -80,13 +80,6 @@ export const pagesOf = (g: HostGuest) =>
 const isComplete = (g: HostGuest) => sidesFor(g.nationality).every((s) => pagesOf(g).some((d) => d.side === s))
 export const idCount = (b: HostBooking) => `${b.guests.filter(isComplete).length}/${b.adults ?? '?'}`
 
-/** +91 is assumed for a bare 10-digit number. Null if it can't be a phone number. */
-export function cleanPhone(text: string): string | null {
-  const digits = text.replace(/\D/g, '').replace(/^0+/, '')
-  const full = !text.trim().startsWith('+') && digits.length === 10 ? `91${digits}` : digits
-  return full.length >= 8 && full.length <= 15 ? `+${full}` : null
-}
-
 /** With a code, the guest only has to enter their full name. */
 export const checkinLink = (code: string) => `${import.meta.env.VITE_SITE_URL}/?code=${code}`
 
