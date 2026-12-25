@@ -16,7 +16,7 @@ export default function OfferPage() {
           : 'Choose your dates, then enter your code to see your new price before you pay.'}</p>
       </div>
       {code
-        ? <Gift heading="h2" code={code} href={`${HOME_PATH}?code=${code}#dates`} />
+        ? <Gift heading="h2" code={code} href={`${HOME_PATH}?code=${encodeURIComponent(code)}#dates`} />
         : <div><a className="btn btn-primary" href={`${HOME_PATH}#dates`}>Choose your dates</a></div>}
     </Page>
   )

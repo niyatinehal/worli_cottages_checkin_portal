@@ -156,13 +156,15 @@ test('someone else takes the dates first', async ({ page, context, browser }) =>
 
 test('a private coupon link opens on the booking', async ({ page, context }) => {
   await connect(context, { 'site-coupon': { coupon: null } })
-  await page.goto('/offer?code=test30')
+  await page.goto('/offer?code=TEST%4020')
   await expect(page.getByRole('heading', { name: "You've got a coupon" })).toBeVisible()
   await inspect(page, 'offer')
   await page.getByRole('button', { name: 'Or tap to reveal your code' }).press('Enter')
-  await expect(page.getByRole('heading', { name: 'Your code is TEST30.' })).toBeFocused()
+  await expect(page.getByRole('heading', { name: 'Your code is TEST@20.' })).toBeFocused()
   await page.getByRole('link', { name: 'Choose your dates' }).click()
-  await expect(page.getByRole('button', { name: 'Remove coupon TEST30' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Remove coupon TEST@20' })).toBeVisible()
+  await pick(page, monday(51), monday(51) + 1)
+  await expect(summary(page).locator('.s-total')).toHaveText('Total to pay₹960')
   await expect(page.locator('.s-scratch')).toHaveCount(0)
 })
 
