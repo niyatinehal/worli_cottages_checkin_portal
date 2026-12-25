@@ -10,6 +10,24 @@ One React app built as three websites, with Supabase behind them.
 
 Decisions and the full spec are in `CLAUDE.md`.
 
+## Bookings and payments (for hosts)
+
+Guests choose dates on `www.worlicottage.com`, see the full price, add a coupon and pay in full through Razorpay. The booking is then confirmed by itself, shows up under **Upcoming** and **Website**, and is announced on Discord. The guest gets a booking page with their code and a link to check in online.
+
+**Set prices.** In the **Website** tab, edit the whole home or a room: price per night, cleaning fee, most guests and its Airbnb listing number. Tick **On sale on the website** when it's ready.
+
+**Refunds.** Guests can cancel from their booking page: a full refund 7 days or more before check-in, nothing after that. To refund someone yourself, use **Cancel and refund** in the Website tab. If a refund fails, it stays there as "Refund due".
+
+**Avoid double bookings.** The site checks Airbnb's calendars just before taking a payment. For the other direction, import each listing's calendar link into Airbnb (Website tab, **Show calendar links**). Airbnb reads it every few hours, so block a stay in the next day or two on Airbnb yourself.
+
+**Set up Razorpay (once)**
+
+1. In the Razorpay dashboard, make an API key (**Account & Settings → API keys**). Start with a test key.
+2. In Supabase, **Edge Functions → Secrets**, add `RAZORPAY_KEY_ID` and `RAZORPAY_KEY_SECRET`.
+3. In Razorpay, add a webhook to `https://<project>.supabase.co/functions/v1/razorpay-webhook` for the event `payment_link.paid`, with a long random secret. Add the same secret in Supabase as `RAZORPAY_WEBHOOK_SECRET`.
+4. Each room on sale needs `listing=link` in the `AIRBNB_ICAL_URL` secret, with the same listing number as in the Website tab.
+5. Fill in `CONTACT` in `app/src/site/stay.ts`. Razorpay asks for contact details on the site.
+
 ## Coupons (for hosts)
 
 **Create a coupon**
@@ -28,18 +46,7 @@ Tick **Give this coupon to every visitor on the website**. The listing site then
 
 Leave the box unticked and tap **Copy link**. The link (`https://www.worlicottage.com/offer?code=TEST30`) opens its own scratch card. The site never shows these codes to other visitors.
 
-**Save your prices**
-
-Under **Your normal prices**, enter your price per night and cleaning fee. Only hosts see these. Update them when your Airbnb prices change.
-
-**When a guest claims a coupon**
-
-1. Discord shows the dates, guests, the offer to send and a message to paste. The same is in the **Coupons** tab under **Claims**.
-2. Wait for the guest's message on Airbnb. Check that the reference, dates and guests match, and that the usual price is right.
-3. On Airbnb, open their message and send a **Special Offer** with the discounted price as the subtotal.
-4. Paste the message into the chat. Airbnb doesn't show guests the old price or the discount, so this tells them.
-
-The rest is automatic. Copying the message in the Coupons tab marks the offer as sent. Airbnb's confirmation email marks the claim as booked, if the Gmail import (`gmail/README.md`) is running. Claims with no booking after 7 days expire. You can still change any of these by hand. Only booked claims count towards a coupon's booking limit.
+The guest's price updates as soon as the coupon is on their booking. Only paid bookings count towards a coupon's booking limit.
 
 **Set up the Discord alert (once)**
 
@@ -55,17 +62,17 @@ In the dashboard tap **Add booking** and enter the name, dates and number of adu
 ```bash
 npm ci && (cd app && npm ci)
 cp app/.env.example app/.env.local   # fill in the Supabase URL and publishable key
-cd app && npm run dev                # listing site at /site, coupons at /offer, dashboard at /host
+cd app && npm run dev                # listing site at /site, terms at /terms, dashboard at /host
 ```
 
-Edge Function secrets are set with `npx supabase secrets set` and never committed. Coupons work without any new secret; `DISCORD_WEBHOOK_URL` turns on the alerts.
+Edge Function secrets are set with `npx supabase secrets set` and never committed. Booking needs the Razorpay secrets above; `DISCORD_WEBHOOK_URL` turns on the alerts.
 
 ## Tests
 
 ```bash
 # No Docker needed
-npx deno test -A --config supabase/functions/deno.json supabase/tests/claim_coupon_test.ts
-cd app && npx playwright test coupons site
+npx deno test -A --config supabase/functions/deno.json supabase/tests/booking_test.ts
+cd app && npx playwright test site host-website --workers=3 --fully-parallel
 
 # Needs the local Supabase (npx supabase start)
 cd app && npx playwright test
