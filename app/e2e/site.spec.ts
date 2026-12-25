@@ -8,12 +8,15 @@ import { inspect } from './inspect'
 // Each worker has its own, so tests can run side by side.
 const PORT = 54400 + Number(process.env.TEST_PARALLEL_INDEX ?? 0)
 const FAKE = `http://127.0.0.1:${PORT}`
-let backend: ChildProcess
+const NO_PAY = `http://127.0.0.1:${PORT + 50}`
+let backends: ChildProcess[]
+const start = (port: number, env: object = {}) => spawn('npx', ['deno@2', 'run', '-A', '--no-lock', '--config', 'supabase/functions/deno.json', 'supabase/tests/fake_backend.ts'], { cwd: '..', stdio: 'ignore', detached: true, env: { ...process.env, FAKE_PORT: String(port), ...env } })
 test.beforeAll(async () => {
-  backend = spawn('npx', ['deno@2', 'run', '-A', '--no-lock', '--config', 'supabase/functions/deno.json', 'supabase/tests/fake_backend.ts'], { cwd: '..', stdio: 'ignore', detached: true, env: { ...process.env, FAKE_PORT: String(PORT) } })
-  await expect.poll(() => fetch(FAKE).then((r) => r.status, () => 0), { timeout: 60_000 }).toBe(404)
+  // The second one has no Razorpay keys.
+  backends = [start(PORT), start(PORT + 50, { FAKE_NO_PAYMENTS: '1' })]
+  for (const url of [FAKE, NO_PAY]) await expect.poll(() => fetch(url).then((r) => r.status, () => 0), { timeout: 60_000 }).toBe(404)
 })
-test.afterAll(() => { process.kill(-backend.pid!) })
+test.afterAll(() => { for (const b of backends) process.kill(-b.pid!) })
 
 const day = (n: number) => new Date(Date.now() + 5.5 * 3600_000 + n * 86_400_000).toISOString().slice(0, 10)
 const monday = (n: number) => { while (new Date(day(n)).getUTCDay() !== 1) n++; return n }
@@ -22,12 +25,12 @@ const label = (iso: string) =>
 
 let visitor = 0
 /** Sends the site's calls to the fake backend, each test from its own address. */
-async function connect(context: BrowserContext, answers: Record<string, object> = {}) {
+async function connect(context: BrowserContext, answers: Record<string, object> = {}, to = FAKE) {
   const ip = `10.1.0.${++visitor}`
   await context.route(`${SUPABASE_URL}/functions/v1/*`, async (route) => {
     const name = route.request().url().split('/').pop()!
     if (answers[name]) return route.fulfill({ headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' }, json: answers[name] })
-    const response = await route.fetch({ url: `${FAKE}/functions/v1/${name}`, headers: { ...route.request().headers(), 'x-forwarded-for': ip } })
+    const response = await route.fetch({ url: `${to}/functions/v1/${name}`, headers: { ...route.request().headers(), 'x-forwarded-for': ip } })
     return route.fulfill({ response })
   })
 }
@@ -180,4 +183,19 @@ test('the terms page, and a booking link that is wrong', async ({ page, context 
   await inspect(page, 'terms')
   await page.goto('/booking?id=nope')
   await expect(page.getByText("We couldn't find this booking. Check the link.")).toBeVisible()
+})
+
+test('without online payment, a guest reserves and is told what happens next', async ({ page, context }) => {
+  await connect(context, {}, NO_PAY)
+  await page.goto('/site')
+  const M = monday(30)
+  await pick(page, M, M + 1)
+  await page.getByRole('button', { name: 'Book now' }).click()
+  await expect(page.getByText("You don't pay now.")).toBeVisible()
+  await fillDetails(page)
+  await page.getByRole('button', { name: 'Reserve for ₹1,200' }).click()
+  await expect(page.getByRole('heading', { name: 'Your dates are reserved' })).toBeVisible()
+  await expect(page.getByText("we'll contact you by phone or email", { exact: false })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Check in online' })).toHaveCount(0)
+  await inspect(page, 'booking-reserved')
 })

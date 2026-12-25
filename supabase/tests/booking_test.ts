@@ -1,7 +1,7 @@
 // Prices, payment, confirmation, cancellation and refunds, through the real functions (see fake_backend.ts).
 //
 //   npx deno test -A --config supabase/functions/deno.json supabase/tests/booking_test.ts
-import { airbnb, discord, event, HOME, pay, razorpay, run, type Row, sql } from './fake_backend.ts'
+import { airbnb, connectRazorpay, discord, event, HOME, pay, razorpay, run, type Row, sql } from './fake_backend.ts'
 
 const day = (n: number) => new Date(Date.now() + 5.5 * 3600_000 + n * 86_400_000).toISOString().slice(0, 10)
 /** The first Monday at least n days ahead, so prices are predictable. */
@@ -175,4 +175,57 @@ Deno.test('the calendar for Airbnb has dates only, and needs its key', async () 
   const text = await (await get(await hash(`calendar|${room}`))).text()
   equal(text.includes(`DTSTART;VALUE=DATE:${day(M).replaceAll('-', '')}\r\nDTEND;VALUE=DATE:${day(M + 2).replaceAll('-', '')}\r\nSUMMARY:Booked`), true, text)
   equal(text.includes(day(M + 35).replaceAll('-', '')) || text.includes('Guest'), false, 'cancelled stay or name in the calendar')
+})
+
+Deno.test('before Razorpay is connected, guests reserve and the host marks it paid', async () => {
+  connectRazorpay(false)
+  const host = { authorization: 'Bearer host-session' }
+  const manage = (id: string, action: string, headers = host) => call('manage-order', { order_id: id, action }, headers)
+  const reserve = async (from: number, total: number, more: Row = {}) => {
+    const [s, b] = await call('create-booking', { ...stay(from, 1), ...guest, expected_total: total, ...more })
+    equal([s, b.pay_url], [200, null], JSON.stringify(b))
+    return b.order_id as string
+  }
+  equal((await call('availability', {}))[1].payments, false)
+  const id = await reserve(M + 56, 840, { code: 'TEST30' })
+  await settled()
+  equal(discord.at(-1)!.includes('₹840 to collect, with TEST30 (₹360 off)') && !/Guest|example|0000001/.test(discord.at(-1)!), true, discord.at(-1))
+  const waiting = await status(id)
+  equal([waiting.status, waiting.code, waiting.checkin_url, waiting.can_cancel], ['requested', null, null, false])
+  equal(Math.round((Date.parse(waiting.held_until) - Date.now()) / 3600_000), 24)
+  await refused('create-booking', { ...stay(M + 56, 1), ...guest, expected_total: 1200 }, 409, 'dates_taken')
+  equal(await sql(`select 1 from public.bookings where check_in = '${day(M + 56)}'`), [], 'booked before paying')
+
+  // Only a host can settle it, and not over an Airbnb booking made meanwhile.
+  equal((await manage(id, 'paid', { authorization: 'Bearer nope' }))[0], 401)
+  airbnb.calendars[HOME] = event(day(M + 56), day(M + 57))
+  equal((await manage(id, 'paid'))[1].error, 'dates_taken')
+  airbnb.calendars = {}
+  equal((await manage(id, 'paid'))[1], { status: 'paid' })
+  equal((await manage(id, 'paid'))[1].error, 'not_waiting')
+  equal((await sql(`select id from public.bookings where check_in = '${day(M + 56)}'`)).length, 1)
+  equal(/^WC/.test((await status(id)).code), true)
+
+  // Cancelled: Razorpay isn't asked for money it never had.
+  const before = razorpay.refundCalls
+  equal((await manage(id, 'refunded'))[1].error, 'no_refund')
+  equal((await call('cancel-booking', { order_id: id, expected_refund: 840 }))[1].status, 'refund_due')
+  equal((await status(id)).status, 'refund_due')
+  equal(razorpay.refundCalls, before)
+  equal((await manage(id, 'refunded'))[1], { status: 'refunded' })
+
+  // Released, replaced and run-out reservations free the dates.
+  const second = await reserve(M + 56, 1200)
+  equal((await manage(second, 'release'))[1], { status: 'expired' })
+  const third = await reserve(M + 56, 1200)
+  const fourth = await reserve(M + 56, 1200, { replaces: third })
+  await sql(`update public.stay_orders set hold_until = now() - interval '1 minute' where id = '${fourth}'; select 1`)
+  equal((await status(fourth)).status, 'expired')
+  const fifth = await reserve(M + 56, 1200)
+  equal((await manage(fourth, 'paid'))[1].error, 'dates_taken')
+
+  // Connecting Razorpay later leaves reservations as they are.
+  connectRazorpay(true)
+  equal((await status(fifth)).status, 'requested')
+  equal((await manage(fifth, 'paid'))[1], { status: 'paid' })
 })

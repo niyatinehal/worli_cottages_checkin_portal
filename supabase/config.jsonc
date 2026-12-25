@@ -461,6 +461,7 @@
     "purge-expired-ids": { "verify_jwt": false },
     "import-booking": { "verify_jwt": false },
     "availability": { "verify_jwt": false },
+    "manage-order": { "verify_jwt": false },
     "quote": { "verify_jwt": false },
     "create-booking": { "verify_jwt": false },
     "booking-status": { "verify_jwt": false },

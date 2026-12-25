@@ -29,7 +29,7 @@ export type StayOption = {
   /** Nights it can't be booked. */
   blocked: Range[]
 }
-export type Availability = { from: string; to: string; live: boolean; options?: StayOption[] }
+export type Availability = { from: string; to: string; live: boolean; payments?: boolean; options?: StayOption[] }
 
 export const rupees = (n: number) => `₹${n.toLocaleString('en-IN')}`
 

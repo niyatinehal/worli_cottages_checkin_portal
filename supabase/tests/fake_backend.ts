@@ -8,6 +8,7 @@ import { PGlite } from 'npm:@electric-sql/pglite@0.3'
 
 const root = new URL('../', import.meta.url)
 export const HOME = '1830361434294852387'
+const HOST = '00000000-0000-4000-8000-00000000000a'
 export const PORT = Number(Deno.env.get('FAKE_PORT') ?? 54399)
 
 const db = new PGlite()
@@ -39,6 +40,8 @@ function where(q: URLSearchParams): string {
   const parts = [...q].filter(([k]) => !['select', 'order', 'limit'].includes(k)).map(([k, v]) => {
     if (v === 'not.is.null') return `t.${k} is not null`
     if (v === 'is.null') return `t.${k} is null`
+    const list = v.match(/^in\.\((.*)\)$/)?.[1]
+    if (list) return `t.${k} in (${list.split(',').map((x) => lit(x.replaceAll('"', ''))).join(', ')})`
     const [op, ...rest] = v.split('.')
     if (!OPS[op]) throw new Error(`fake backend: unknown filter ${k}=${v}`)
     return `t.${k} ${OPS[op]} ${lit(rest.join('.'))}`
@@ -54,7 +57,7 @@ async function rest(req: Request, url: URL): Promise<Response> {
   const name = url.pathname.replace('/rest/v1/', '')
   const q = url.searchParams
   try {
-    let rows: unknown
+    let rows: Row[]
     if (name.startsWith('rpc/')) {
       const args = Object.entries(await req.json()).map(([k, v]) => `${k} => ${lit(v)}`).join(', ')
       return json((await sql(`select to_json(public.${name.slice(4)}(${args})) as r`))[0].r)
@@ -65,7 +68,7 @@ async function rest(req: Request, url: URL): Promise<Response> {
       const set = Object.entries(await req.json()).map(([k, v]) => `${k} = ${lit(v)}`).join(', ')
       rows = await sql(`update public.${name} t set ${set}${where(q)} returning t.id`)
     } else throw new Error(`fake backend: ${req.method} ${name}`)
-    return json(rows)
+    return json(req.headers.get('accept')?.includes('pgrst.object') ? rows[0] : rows)
   } catch (e) {
     const { code, message } = e as { code?: string; message: string }
     return json({ code, message }, 400)
@@ -122,7 +125,8 @@ globalThis.fetch = async (input, init) => {
   const url = new URL(req.url)
   if (url.host === 'supabase.test') {
     if (url.pathname.startsWith('/rest/')) return rest(req, url)
-    return json({ message: 'no session' }, 401) // auth: nobody is signed in here
+    // Auth: the only session is the host's.
+    return req.headers.get('authorization') === 'Bearer host-session' ? json({ id: HOST, aud: 'authenticated', email: 'host@example.com' }) : json({ message: 'no session' }, 401)
   }
   if (url.host === 'razorpay.test') return razorpayApi(req, url.pathname)
   if (url.host === 'ical.test') {
@@ -147,7 +151,7 @@ for (const [k, v] of Object.entries({
 type Handler = (req: Request) => Response | Promise<Response>
 const handlers: Record<string, Handler> = {}
 const realServe = Deno.serve
-for (const name of ['availability', 'site-coupon', 'quote', 'create-booking', 'booking-status', 'cancel-booking', 'razorpay-webhook', 'calendar-feed']) {
+for (const name of ['availability', 'site-coupon', 'quote', 'create-booking', 'booking-status', 'cancel-booking', 'razorpay-webhook', 'calendar-feed', 'manage-order']) {
   // Each function starts its own server when loaded. Keep the handler instead.
   Object.defineProperty(Deno, 'serve', { configurable: true, value: (h: Handler) => { handlers[name] = h } })
   await import(`../functions/${name}/index.ts`)
@@ -156,11 +160,16 @@ Object.defineProperty(Deno, 'serve', { configurable: true, value: realServe })
 export const run = async (name: string, req: Request) => await handlers[name](req)
 
 /** Test prices: the whole home, and Room 1 with its own calendar. */
-await sql(`update public.stay_options set weekday_price = 1000, weekend_price = 1500, cleaning_fee = 200, active = true where is_home;
+await sql(`insert into auth.users values ('${HOST}', 'host@example.com'); insert into public.hosts (id, name, email) values ('${HOST}', 'Test Host', 'host@example.com');
+  update public.stay_options set weekday_price = 1000, weekend_price = 1500, cleaning_fee = 200, active = true where is_home;
   update public.stay_options set weekday_price = 300, weekend_price = 400, listing = '111111', active = true where name = 'Room 1';
   insert into public.coupons (code, label, discount_percent, on_site) values ('TEST30', 'Test coupon', 30, true); select 1`)
 
+/** Without its keys, guests reserve and the host arranges payment. */
+export const connectRazorpay = (on: boolean) => (on ? Deno.env.set('RAZORPAY_KEY_ID', 'rzp_test_fake') : Deno.env.delete('RAZORPAY_KEY_ID'))
+
 if (import.meta.main) {
+  if (Deno.env.get('FAKE_NO_PAYMENTS')) connectRazorpay(false)
   // Three nights from today are taken on Airbnb, for two nights.
   const day = (n: number) => new Date(Date.now() + 5.5 * 3600_000 + n * 86_400_000).toISOString().slice(0, 10)
   airbnb.calendars[HOME] = event(day(3), day(5))

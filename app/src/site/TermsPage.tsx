@@ -4,7 +4,8 @@ import { CONTACT, REFUND_DAYS } from './stay'
 const sections: [string, string[]][] = [
   ['Booking and payment', [
     'Prices are in Indian rupees and cover the whole stay. You see the full amount, with any coupon taken off, before you pay.',
-    'You pay in full when you book, on a secure page run by Razorpay. We never see or keep your card or bank details.',
+    'You pay in full to confirm your booking. If you pay online, you do it on a secure page run by Razorpay, and we never see or keep your card or bank details.',
+    'When online payment is not available, we hold your dates for 24 hours and contact you to arrange payment. If we receive no payment in that time, we may release the dates.',
     'Your booking is confirmed once the payment goes through. If someone else has already taken your dates, we refund you in full.',
   ]],
   ['Cancellations and refunds', [
@@ -18,7 +19,7 @@ const sections: [string, string[]][] = [
     'Pets are welcome. There are security cameras on the outside of the property.',
   ]],
   ['Your details', [
-    'We use your name, phone number and email only for your booking. Razorpay receives them to take your payment, and our hosting provider, Supabase, stores them in Mumbai.',
+    'We use your name, phone number and email only for your booking. If you pay online, Razorpay receives them to take your payment. Our hosting provider, Supabase, stores them in Mumbai.',
     "They're deleted 6 months after check-out, or after about a day if you don't finish paying. We keep the dates and amounts for our accounts.",
     'This site has no ads or trackers.',
   ]],
