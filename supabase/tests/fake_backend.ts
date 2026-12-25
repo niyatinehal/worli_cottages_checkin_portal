@@ -163,7 +163,7 @@ export const run = async (name: string, req: Request) => await handlers[name](re
 await sql(`insert into auth.users values ('${HOST}', 'host@example.com'); insert into public.hosts (id, name, email) values ('${HOST}', 'Test Host', 'host@example.com');
   update public.stay_options set weekday_price = 1000, weekend_price = 1500, cleaning_fee = 200, active = true where is_home;
   update public.stay_options set weekday_price = 300, weekend_price = 400, listing = '111111', active = true where name = 'Room 1';
-  insert into public.coupons (code, label, discount_percent, on_site) values ('TEST30', 'Test coupon', 30, true); select 1`)
+  insert into public.coupons (code, label, discount_percent, on_site) values ('TEST30', 'Test coupon', 30, true), ('TEST@20', 'Test with @', 20, false); select 1`)
 
 /** Without its keys, guests reserve and the host arranges payment. */
 export const connectRazorpay = (on: boolean) => (on ? Deno.env.set('RAZORPAY_KEY_ID', 'rzp_test_fake') : Deno.env.delete('RAZORPAY_KEY_ID'))

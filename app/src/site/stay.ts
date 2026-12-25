@@ -36,7 +36,7 @@ export const rupees = (n: number) => `₹${n.toLocaleString('en-IN')}`
 /** A coupon code from the address, e.g. /offer?code=... */
 export function codeInLink(): string {
   const code = (new URLSearchParams(window.location.search).get('code') ?? '').trim().toUpperCase()
-  return /^[A-Z0-9]{3,20}$/.test(code) ? code : ''
+  return /^[A-Z0-9@]{3,20}$/.test(code) ? code : ''
 }
 
 /** Every night that is taken. A range's `end` is the check-out day, so it isn't a night. */

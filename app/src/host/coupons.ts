@@ -40,4 +40,4 @@ export function couponState(c: Coupon, booked: number): [pill: string, label: st
   return ['p-ok', 'Active']
 }
 
-export const offerLink = (code: string) => `https://www.worlicottage.com/offer?code=${code}`
+export const offerLink = (code: string) => `https://www.worlicottage.com/offer?code=${encodeURIComponent(code)}`

@@ -34,7 +34,7 @@ export function CouponForm({ coupon, onClose, onSaved }: { coupon: Coupon | null
     const limit = f.limit.trim() ? whole(f.limit, 1, 100_000) : null
     const code = f.code.trim()
     const found: Record<string, string> = {}
-    if (!/^[A-Z0-9]{3,20}$/.test(code)) found.code = 'Use 3 to 20 letters and numbers, without spaces.'
+    if (!/^[A-Z0-9@]{3,20}$/.test(code)) found.code = 'Use 3 to 20 letters, numbers or @, without spaces.'
     if (!f.label.trim()) found.label = 'Enter a name for this coupon.'
     if (!percent) found.percent = 'Enter a discount from 1 to 50.'
     if (!f.from) found.from = 'Enter the first day.'

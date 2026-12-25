@@ -38,6 +38,7 @@ Deno.test('prices', async () => {
   equal((await call('quote', stay(M, 2)))[1], { stay: 2200, discount: 0, total: 2200, coupon: null })
   equal((await call('quote', stay(M + 3, 3, { code: 'test30' })))[1], { stay: 4200, discount: 1260, total: 2940, coupon: { code: 'TEST30', discount_percent: 30 } }) // Thu, Fri, Sat
   equal((await call('quote', stay(M, 1, { option_id: room, children: 0 })))[1].total, 300)
+  equal((await call('quote', stay(M, 2, { code: 'test@20' })))[1].total, 1760)
   await refused('quote', stay(M, 2, { code: 'NOPE' }), 404, 'invalid_code')
   await refused('quote', stay(M, 1, { option_id: room }), 400, 'too_many_guests')
   await refused('quote', stay(0, 2), 400, 'bad_check_in')
