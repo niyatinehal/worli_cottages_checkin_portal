@@ -31,7 +31,7 @@ const faqs: [string, string][] = [
     'We serve a farm-to-table breakfast made with fresh milk, curd and butter from the farm.'],
   ['Are pets allowed?', 'Yes, pets are welcome.'],
   ['How do I book?',
-    'Pick your dates on this page, add a coupon if you have one, and pay securely with Razorpay. Your booking is confirmed straight away.'],
+    'Pick your dates on this page, add a coupon if you have one, and enter your details. Your booking is confirmed once you have paid.'],
   ['Can I cancel?',
     "Yes. Cancel 7 days or more before check-in for a full refund. After that, the booking can't be refunded."],
   ['Can we host a workshop, dinner or retreat at Worli?',
@@ -146,7 +146,7 @@ export default function SiteApp() {
           <div className="s-head">
             <p className="eyebrow">Availability</p>
             <h2 id="dates-h" className="s-h2">Pick your dates</h2>
-            <p className="lede">Choose your days, see the full price and book here. You pay securely with Razorpay.</p>
+            <p className="lede">Choose your days, see the full price and book here.</p>
           </div>
           {!mounted || load.state === 'loading' ? <><p className="hint" role="status">Loading availability…</p><div className="cal cal-placeholder" aria-hidden="true" /></>
             : open ? <Booking data={load.data} today={today} code={code ?? codeInLink()} onCode={setCode} onStale={loadDates} />

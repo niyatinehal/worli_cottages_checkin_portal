@@ -16,13 +16,15 @@ Guests choose dates on `www.worlicottage.com`, see the full price, add a coupon 
 
 **Set prices.** In the **Website** tab, edit the whole home or a room: price per night, cleaning fee, most guests and its Airbnb listing number. Tick **On sale on the website** when it's ready.
 
+**Until Razorpay is connected,** guests reserve instead of paying. Discord tells you, and the dates are held for 24 hours. Find the guest's phone and email in the **Website** tab, arrange payment, then press **Mark as paid**; that confirms the booking. If it's paid this way, you also send any refund yourself and press **I've refunded it**. Adding the Razorpay secrets switches the site to online payment straight away, so add test keys only to a test project.
+
 **Refunds.** Guests can cancel from their booking page: a full refund 7 days or more before check-in, nothing after that. To refund someone yourself, use **Cancel and refund** in the Website tab. If a refund fails, it stays there as "Refund due".
 
 **Avoid double bookings.** The site checks Airbnb's calendars just before taking a payment. For the other direction, import each listing's calendar link into Airbnb (Website tab, **Show calendar links**). Airbnb reads it every few hours, so block a stay in the next day or two on Airbnb yourself.
 
 **Set up Razorpay (once)**
 
-1. In the Razorpay dashboard, make an API key (**Account & Settings → API keys**). Start with a test key.
+1. In the Razorpay dashboard, make an API key (**Account & Settings → API keys**).
 2. In Supabase, **Edge Functions → Secrets**, add `RAZORPAY_KEY_ID` and `RAZORPAY_KEY_SECRET`.
 3. In Razorpay, add a webhook to `https://<project>.supabase.co/functions/v1/razorpay-webhook` for the event `payment_link.paid`, with a long random secret. Add the same secret in Supabase as `RAZORPAY_WEBHOOK_SECRET`.
 4. Each room on sale needs `listing=link` in the `AIRBNB_ICAL_URL` secret, with the same listing number as in the Website tab.

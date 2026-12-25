@@ -1,4 +1,5 @@
 // The Airbnb calendars of the whole home and each room (secret AIRBNB_ICAL_URL).
+import { HttpError } from './http.ts'
 import { feedsOf, parseIcal, type Range } from './ical.ts'
 
 const CACHE_MS = 30 * 60_000
@@ -38,4 +39,12 @@ export function airbnbBlocks(feeds: Feed[], listing: string | null, isHome: bool
   if (isHome) return feeds.some((f) => f.listing === listing) ? feeds.flatMap((f) => f.ranges) : null
   const own = feeds.find((f) => f.listing === listing)
   return own ? [...own.ranges, ...feeds.filter((f) => f.listing === HOME_LISTING).flatMap((f) => f.ranges)] : null
+}
+
+/** Looks at Airbnb right now. Refuses if its calendars can't be read, rather than guessing. */
+export async function airbnbTaken(option: { listing: string | null; is_home: boolean }, stay: { check_in: string; check_out: string }): Promise<boolean> {
+  const { feeds, ok } = await airbnbFeeds(true)
+  const blocks = ok ? airbnbBlocks(feeds, option.listing, option.is_home) : null
+  if (!blocks) throw new HttpError(503, 'calendar_down', "We can't check the calendar right now. Please try again in a few minutes.")
+  return blocks.some((r) => r.start < stay.check_out && r.end > stay.check_in)
 }

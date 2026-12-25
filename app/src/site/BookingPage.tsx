@@ -5,11 +5,11 @@ import { Page } from './Page'
 import { HOME_PATH, REFUND_DAYS, rupees, useMounted } from './stay'
 
 type Order = {
-  status: 'held' | 'expired' | 'paid' | 'refund_due' | 'refunded' | 'cancelled'
+  status: 'held' | 'requested' | 'expired' | 'paid' | 'refund_due' | 'refunded' | 'cancelled'
   name: string; check_in: string; check_out: string; adults: number; children: number
   stay: number; discount: number; total: number; refund: number | null
   code: string | null; checkin_url: string | null; pay_url: string | null
-  can_cancel: boolean; refund_if_cancelled: number
+  held_until: string | null; can_cancel: boolean; refund_if_cancelled: number
 }
 
 /** /booking?id=...: where guests land after paying, and their page for the booking until they arrive. */
@@ -20,6 +20,7 @@ export default function BookingPage() {
 
 const Title = ({ text }: { text: string }) => <h1 className="s-h2">{text}</h1>
 const TRIES = 40
+const until = (iso: string) => new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', weekday: 'long', day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit', hour12: true }).format(new Date(iso))
 
 function Status({ id }: { id: string }) {
   const [order, setOrder] = useState<Order>()
@@ -47,8 +48,9 @@ function Status({ id }: { id: string }) {
   const refund = order.refund ? rupees(order.refund) : ''
   const say = {
     held: ['Waiting for your payment', "This page updates by itself once it goes through. If you've paid, don't pay again."],
+    requested: ['Your dates are reserved', `Next step: payment. Online payment isn't open yet, so we'll contact you by phone or email to arrange it.${order.held_until ? ` We're holding your dates until ${until(order.held_until)}.` : ''} Your booking is confirmed once you've paid. Save this page to check on it.`],
     paid: ['Your booking is confirmed', 'Thank you! Save or bookmark this page: it has your booking code, and you can cancel here.'],
-    expired: ['This booking ran out of time', "The payment wasn't finished in time, so we've released the dates. If you did pay, reload this page in a few minutes."],
+    expired: ['This booking ran out of time', "We didn't receive the payment in time, so we've released the dates. If you did pay, reload this page in a few minutes."],
     refund_due: ['Your refund is on its way', `We're returning ${refund} to you. The booking isn't active.`],
     refunded: ['Your booking is refunded', `We've sent ${refund} back to the way you paid. It usually arrives within 5 to 7 working days.`],
     cancelled: ['Your booking is cancelled', "It was cancelled too close to check-in for a refund."],
@@ -69,7 +71,7 @@ function Status({ id }: { id: string }) {
           <div><dt>Price before coupon</dt><dd><s>{rupees(order.stay)}</s></dd></div>
           <div className="s-off"><dt>Coupon</dt><dd>−{rupees(order.discount)}</dd></div>
         </>}
-        <div className="s-total"><dt>{['held', 'expired'].includes(order.status) ? 'Total' : 'Paid'}</dt><dd>{rupees(order.total)}</dd></div>
+        <div className="s-total"><dt>{['held', 'requested', 'expired'].includes(order.status) ? 'Total to pay' : 'Paid'}</dt><dd>{rupees(order.total)}</dd></div>
       </dl>
       {order.checkin_url && <div className="stack-sm">
         <a className="btn btn-primary s-book-btn" href={order.checkin_url}>Check in online</a>

@@ -23,6 +23,7 @@ async function dashboard(page: Page, tab = 'Coupons') {
       { id: 'o1', name: 'Whole home', is_home: true, listing: '1830361434294852387', max_guests: 15, weekday_price: null, weekend_price: null, cleaning_fee: 0, active: false },
       { id: 'o2', name: 'Room 1', is_home: false, listing: null, max_guests: 2, weekday_price: null, weekend_price: null, cleaning_fee: 0, active: false }],
     stay_orders: [
+      { id: 'p0', status: 'requested', hold_until: '2027-01-02T04:30:00Z', paid_by_hand: false, coupon_id: null, check_in: day(40), check_out: day(41), adults: 2, children: 0, guest_name: 'New Guest', phone: '+910000000003', email: 'new@example.com', discount_amount: 0, total_amount: 21000, refund_amount: null, stay_options: { name: 'Whole home' }, coupons: null, bookings: null },
       { id: 'p1', status: 'paid', coupon_id: 'c1', check_in: day(20), check_out: day(22), adults: 4, children: 2, guest_name: 'Test Guest', phone: '+910000000001', email: 'guest@example.com', discount_amount: 12300, total_amount: 28700, refund_amount: null, stay_options: { name: 'Whole home' }, coupons: { code: 'TEST30' }, bookings: { confirmation_code: 'WCTEST2345' } },
       { id: 'p2', status: 'refund_due', coupon_id: null, check_in: day(30), check_out: day(31), adults: 1, children: 0, guest_name: 'Other Guest', phone: '+910000000002', email: 'other@example.com', discount_amount: 0, total_amount: 5000, refund_amount: 5000, stay_options: { name: 'Room 1' }, coupons: null, bookings: { confirmation_code: 'WCTEST6789' } }],
     hosts: [{ id: HOST_ID }],
@@ -40,6 +41,12 @@ async function dashboard(page: Page, tab = 'Coupons') {
       expect([req.postDataJSON().full_refund, req.headers().authorization]).toEqual([true, `Bearer ${TOKEN}`])
       Object.assign(order, { status: 'refunded', refund_amount: order.total_amount })
       return route.fulfill({ headers, json: { status: 'refunded' } })
+    }
+    if (url.pathname.endsWith('/manage-order')) {
+      const { order_id, action } = req.postDataJSON()
+      expect(action).toBe('paid')
+      Object.assign(tables.stay_orders.find((o) => o.id === order_id)!, { status: 'paid', paid_by_hand: true, bookings: { confirmation_code: 'WCNEW23456' } })
+      return route.fulfill({ headers, json: { status: 'paid' } })
     }
     if (url.pathname.endsWith('/calendar-feed')) return route.fulfill({ headers, json: { links: { o1: 'https://example.com/home', o2: 'https://example.com/room' } } })
     if (req.method() === 'POST') {
@@ -104,11 +111,21 @@ test('a host refunds a website booking', async ({ page }) => {
   await expect(paid.getByText('₹28,700 with TEST30 (₹12,300 off)')).toBeVisible()
   await paid.getByRole('button', { name: 'Cancel and refund' }).click()
   await expect(paid.getByText('Cancel this booking and return ₹28,700 to the guest?')).toBeVisible()
-  await paid.getByRole('button', { name: 'Yes, cancel and refund' }).click()
+  await paid.getByRole('button', { name: 'Yes', exact: true }).click()
   await expect(paid.getByText('Refunded', { exact: true })).toBeVisible()
   await expect(paid.getByRole('button')).toHaveCount(0)
   await card(page, 'WCTEST6789').getByRole('button', { name: 'Try the refund again' }).click()
   await expect(card(page, 'WCTEST6789').getByText('Refunded', { exact: true })).toBeVisible()
+})
+
+test('a host marks a reservation as paid', async ({ page }) => {
+  await dashboard(page, 'Website')
+  const waiting = card(page, 'New Guest')
+  await expect(waiting.getByText('Dates held until 2 Jan, 10:00 am')).toBeVisible()
+  await waiting.getByRole('button', { name: 'Mark as paid' }).click()
+  await expect(waiting.getByText('Have you received ₹21,000?')).toBeVisible()
+  await waiting.getByRole('button', { name: 'Yes' }).click()
+  await expect(card(page, 'WCNEW23456').getByText('Paid', { exact: true })).toBeVisible()
 })
 
 test('a host creates, edits and pauses a coupon', async ({ page, context }) => {

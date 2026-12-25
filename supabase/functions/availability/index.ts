@@ -5,6 +5,7 @@ import { z } from '../_shared/deps.ts'
 import { airbnbBlocks, airbnbFeeds, HOME_LISTING } from '../_shared/feeds.ts'
 import { must, serve } from '../_shared/http.ts'
 import { addDays, type Range, window } from '../_shared/ical.ts'
+import { paymentsReady } from '../_shared/razorpay.ts'
 import { clientIp, db, rateLimit, todayIST } from '../_shared/server.ts'
 
 type Held = Range & { option: string | null }
@@ -20,7 +21,7 @@ serve(z.object({}).strict(), async (_body, req) => {
     db.from('bookings').select('check_in, check_out, stay_option_id')
       .eq('source', 'direct').neq('status', 'cancelled').not('check_in', 'is', null).gt('check_out', today).then(must),
     db.from('stay_orders').select('check_in, check_out, stay_option_id')
-      .eq('status', 'held').gt('hold_until', new Date().toISOString()).then(must),
+      .in('status', ['held', 'requested']).gt('hold_until', new Date().toISOString()).then(must),
   ])
   const home = options.find((o) => o.is_home)?.id
   // A direct booking without an option holds the whole place.
@@ -34,6 +35,8 @@ serve(z.object({}).strict(), async (_body, req) => {
     to: until,
     // false means the Airbnb calendars couldn't be read, so nothing can be booked safely.
     live: airbnb.ok,
+    // false: guests reserve, and the host arranges payment with them.
+    payments: paymentsReady(),
     options: options.filter((o) => o.active).flatMap((o) => {
       const blocks = airbnbBlocks(airbnb.feeds, o.listing, o.is_home)
       // On sale only while its Airbnb calendar can be checked.

@@ -4,7 +4,7 @@ import { messageOf } from '../lib/api'
 import { dateRange } from '../lib/dates'
 import { CopyButton } from './CopyButton'
 import { OptionForm } from './OptionForm'
-import { calendarLinks, canRefund, loadWebsite, orderLabels, refundOrder, rupees, type Order, type StayOption } from './website'
+import { calendarLinks, canRefund, loadWebsite, orderLabels, refundOrder, rupees, settleOrder, type Order, type StayOption } from './website'
 
 /** Bookings paid for on the website, and what is on sale there. */
 export function WebsiteTab() {
@@ -66,22 +66,40 @@ export function WebsiteTab() {
   </>
 }
 
+type Action = { label: string; ask?: string; run: () => Promise<string> }
+
+/** What the host can do with an order. Anything that moves money or dates asks first. */
+function actionsFor(o: Order): Action[] {
+  const total = rupees(o.total_amount)
+  if (o.status === 'requested') return [
+    { label: 'Mark as paid', ask: `Have you received ${total}? This confirms the booking.`, run: () => settleOrder(o.id, 'paid').then(() => 'Booking confirmed') },
+    { label: 'Release dates', ask: 'Let other guests book these dates?', run: () => settleOrder(o.id, 'release').then(() => 'Dates released') },
+  ]
+  if (o.status === 'refund_due') return [o.paid_by_hand
+    ? { label: "I've refunded it", ask: `Have you sent ${rupees(o.refund_amount ?? 0)} back to the guest?`, run: () => settleOrder(o.id, 'refunded').then(() => 'Marked as refunded') }
+    : { label: 'Try the refund again', run: () => refund(o) }]
+  if (!canRefund(o)) return []
+  return [{ label: 'Cancel and refund', run: () => refund(o),
+    ask: o.paid_by_hand ? `Cancel this booking? You'll need to send ${total} back yourself.` : `Cancel this booking and return ${total} to the guest?` }]
+}
+const refund = async (o: Order) => {
+  const { status } = await refundOrder(o.id)
+  if (status === 'refunded') return 'Refund sent'
+  return o.paid_by_hand ? 'Booking cancelled. Now refund the guest.' : "The refund didn't go through. Try again, or refund it in Razorpay."
+}
+const heldUntil = (iso: string) => new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', hour12: true }).format(new Date(iso))
+
 function OrderCard({ order: o, onDone }: { order: Order; onDone: (message: string) => void }) {
-  const [asking, setAsking] = useState(false)
+  const [asking, setAsking] = useState<Action>()
   const [busy, setBusy] = useState(false)
   const [pill, label] = orderLabels[o.status]
   const name = o.bookings?.confirmation_code ?? o.guest_name ?? 'Website booking'
   const people = o.adults + o.children
-  async function refund() {
+  async function run(action: Action) {
     setBusy(true)
-    try {
-      const { status } = await refundOrder(o.id)
-      onDone(status === 'refunded' ? 'Refund sent' : "The refund didn't go through. Try again, or refund it in Razorpay.")
-    } catch (e) {
-      onDone(messageOf(e))
-    }
+    onDone(await action.run().catch(messageOf))
     setBusy(false)
-    setAsking(false)
+    setAsking(undefined)
   }
   return (
     <li className="card" aria-label={name}>
@@ -89,17 +107,20 @@ function OrderCard({ order: o, onDone }: { order: Order; onDone: (message: strin
       <p>{o.stay_options.name} · {dateRange(o.check_in, o.check_out)} {o.check_out.slice(0, 4)} · {people} {people === 1 ? 'guest' : 'guests'}</p>
       <p><b>{rupees(o.total_amount)}</b>{o.coupons && ` with ${o.coupons.code} (${rupees(o.discount_amount)} off)`}{o.refund_amount ? ` · ${rupees(o.refund_amount)} back` : ''}</p>
       {o.guest_name && <p className="hint">{[o.guest_name, o.phone, o.email].filter(Boolean).join(' · ')}</p>}
-      {canRefund(o) && (o.status === 'refund_due'
-        ? <div><button type="button" className="btn btn-line btn-sm" disabled={busy} onClick={refund}>{busy ? 'Refunding…' : 'Try the refund again'}</button></div>
-        : !asking
-          ? <div><button type="button" className="btn btn-line btn-sm" onClick={() => setAsking(true)}>Cancel and refund</button></div>
-          : <div className="stack-sm">
-            <p>Cancel this booking and return {rupees(o.total_amount)} to the guest?</p>
-            <div className="row">
-              <button type="button" className="btn btn-primary btn-sm" disabled={busy} onClick={refund}>{busy ? 'Refunding…' : 'Yes, cancel and refund'}</button>
-              <button type="button" className="btn btn-line btn-sm" disabled={busy} onClick={() => setAsking(false)}>Keep booking</button>
-            </div>
-          </div>)}
+      {o.status === 'requested' && <p className="hint">Dates held until {heldUntil(o.hold_until)}. Contact the guest to arrange payment.</p>}
+      {asking ? (
+        <div className="stack-sm">
+          <p>{asking.ask}</p>
+          <div className="row">
+            <button type="button" className="btn btn-primary btn-sm" disabled={busy} onClick={() => run(asking)}>{busy ? 'Saving…' : 'Yes'}</button>
+            <button type="button" className="btn btn-line btn-sm" disabled={busy} onClick={() => setAsking(undefined)}>No, go back</button>
+          </div>
+        </div>
+      ) : actionsFor(o).length > 0 && (
+        <div className="row">{actionsFor(o).map((a) => (
+          <button key={a.label} type="button" className="btn btn-line btn-sm" disabled={busy} onClick={() => (a.ask ? setAsking(a) : run(a))}>{busy ? 'Saving…' : a.label}</button>
+        ))}</div>
+      )}
     </li>
   )
 }

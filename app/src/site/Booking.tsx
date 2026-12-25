@@ -162,7 +162,7 @@ export function Booking({ data, today, code, onCode, onStale }: {
       </aside>
     </div>
     {paying && ready && (
-      <Details stay={stay} quote={quote} onStale={() => { setAgain(again + 1); onStale() }}
+      <Details stay={stay} quote={quote} online={!!data.payments} onStale={() => { setAgain(again + 1); onStale() }}
         onGone={(message) => { pick(null, null); setNotice(message); onStale() }} />
     )}
   </>
@@ -170,7 +170,9 @@ export function Booking({ data, today, code, onCode, onStale }: {
 
 type Key = 'name' | 'phone' | 'email' | 'accepted'
 
-function Details({ stay, quote, onStale, onGone }: {
+function Details({ stay, quote, online, onStale, onGone }: {
+  /** False until online payment is connected: the guest reserves and the host arranges payment. */
+  online: boolean
   stay: Record<string, unknown>
   quote?: Quote
   /** The price or coupon has changed: work it out again. */
@@ -205,12 +207,12 @@ function Details({ stay, quote, onStale, onGone }: {
     setBusy(true)
     try {
       const replaces = sessionStorage.getItem(UNFINISHED)
-      const order = await callFunction<{ order_id: string; pay_url: string }>('create-booking', {
+      const order = await callFunction<{ order_id: string; pay_url: string | null }>('create-booking', {
         ...stay, name: f.name.trim(), phone, email: f.email.trim(), accepted: true, expected_total: quote.total,
         ...(quote.coupon ? { code: quote.coupon.code } : {}), ...(replaces ? { replaces } : {}),
       })
       sessionStorage.setItem(UNFINISHED, order.order_id)
-      window.location.assign(order.pay_url)
+      window.location.assign(order.pay_url ?? `/booking?id=${order.order_id}`)
       // Stays busy while the payment page loads.
     } catch (error) {
       setBusy(false)
@@ -242,8 +244,10 @@ function Details({ stay, quote, onStale, onGone }: {
         {errors.accepted && <span className="err" id="d-accepted-error">{errors.accepted}</span>}
       </div>
       {errors.form && <p className="err" role="alert">{errors.form}</p>}
-      <button type="submit" className="btn btn-primary s-book-btn" disabled={busy || !quote}>{busy ? 'Opening payment…' : quote ? `Pay ${rupees(quote.total)}` : 'Working out your price…'}</button>
-      <p className="hint">You'll pay on Razorpay's secure page. We hold your dates for 15 minutes while you do.</p>
+      <button type="submit" className="btn btn-primary s-book-btn" disabled={busy || !quote}>{busy ? (online ? 'Opening payment…' : 'Reserving…') : quote ? `${online ? 'Pay' : 'Reserve for'} ${rupees(quote.total)}` : 'Working out your price…'}</button>
+      <p className="hint">{online
+        ? "You'll pay on Razorpay's secure page. We hold your dates for 15 minutes while you do."
+        : "You don't pay now. We hold your dates for 24 hours and contact you to arrange payment."}</p>
     </form>
   )
 }

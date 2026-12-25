@@ -4,13 +4,14 @@ import { cancelLink, fetchLink, refund } from './razorpay.ts'
 import { db } from './server.ts'
 
 export type Order = {
-  id: string; status: 'held' | 'expired' | 'paid' | 'refund_due' | 'refunded' | 'cancelled'
+  id: string; stay_option_id: string; paid_by_hand: boolean
+  status: 'held' | 'requested' | 'expired' | 'paid' | 'refund_due' | 'refunded' | 'cancelled'
   check_in: string; check_out: string; adults: number; children: number
   stay_amount: number; discount_amount: number; total_amount: number; refund_amount: number | null; refund_id: string | null
   hold_until: string; payment_link_id: string | null; payment_link_url: string | null; payment_id: string | null
   stay_options: { name: string }; bookings: { confirmation_code: string } | null; coupons: { code: string } | null
 }
-const COLUMNS = `id, status, check_in, check_out, adults, children, stay_amount, discount_amount, total_amount, refund_amount, refund_id,
+const COLUMNS = `id, stay_option_id, paid_by_hand, status, check_in, check_out, adults, children, stay_amount, discount_amount, total_amount, refund_amount, refund_id,
   hold_until, payment_link_id, payment_link_url, payment_id, stay_options(name), bookings(confirmation_code), coupons(code)`
 
 export async function findOrder(column: 'id' | 'payment_link_id', value: string): Promise<Order | null> {
@@ -62,10 +63,10 @@ export async function settle(o: Order): Promise<Order> {
 
 /** Frees dates a guest was about to pay for, so they can change their mind. If they did pay, it settles instead. */
 export async function release(o: Order): Promise<Order> {
-  if (o.status !== 'held') return o
+  if (!['held', 'requested'].includes(o.status)) return o
   if (o.payment_link_id) {
     try { await cancelLink(o.payment_link_id) } catch { return settle(o) }
   }
-  must(await db.from('stay_orders').update({ status: 'expired', hold_until: new Date().toISOString() }).eq('id', o.id).eq('status', 'held').select('id'))
+  must(await db.from('stay_orders').update({ status: 'expired', hold_until: new Date().toISOString() }).eq('id', o.id).eq('status', o.status).select('id'))
   return orderOrFail(o.id)
 }

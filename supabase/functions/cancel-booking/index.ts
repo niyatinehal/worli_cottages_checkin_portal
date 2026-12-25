@@ -29,6 +29,6 @@ serve(schema, async ({ order_id, expected_refund, full_refund }, req) => {
   }
   const { data: done, error } = await db.rpc('cancel_order', { p_order: order.id, p_refund: refund })
   if (error) throw new Error(error.message)
-  if (done) later(tellHost(`❌ **Booking cancelled: ${order.bookings?.confirmation_code}**\n${summary(order)}\n${refund ? `Refunding ${rupees(refund)}` : 'No refund (less than 7 days before check-in)'}`))
+  if (done) later(tellHost(`❌ **Booking cancelled: ${order.bookings?.confirmation_code}**\n${summary(order)}\n${refund ? (order.paid_by_hand ? `⚠️ Send ${rupees(refund)} back to the guest yourself, then press "I've refunded it" on the host website` : `Refunding ${rupees(refund)}`) : 'No refund (less than 7 days before check-in)'}`))
   return view(await payBack(await orderOrFail(order.id)))
 })

@@ -1,8 +1,10 @@
 // Public: holds the dates and starts the payment. The booking itself is made once Razorpay says it's paid.
+// Until Razorpay's keys are set, the guest reserves instead and the host arranges payment (see manage-order).
 import { z } from '../_shared/deps.ts'
-import { airbnbBlocks, airbnbFeeds } from '../_shared/feeds.ts'
+import { later, tellHost } from '../_shared/discord.ts'
+import { airbnbTaken } from '../_shared/feeds.ts'
 import { HttpError, must, serve } from '../_shared/http.ts'
-import { orderOrFail, release, summary } from '../_shared/orders.ts'
+import { orderOrFail, release, rupees, summary } from '../_shared/orders.ts'
 import { priceStay, stayFields } from '../_shared/pricing.ts'
 import { createLink, paymentsReady } from '../_shared/razorpay.ts'
 import { clientIp, db, rateLimit } from '../_shared/server.ts'
@@ -10,6 +12,7 @@ import { clientIp, db, rateLimit } from '../_shared/server.ts'
 // Razorpay needs at least 15 minutes. The hold outlasts the link, so a last-minute payment still finds its dates.
 const PAY_MINUTES = 17
 const HOLD_MINUTES = 22
+const REQUEST_MINUTES = 24 * 60
 
 const schema = z.object({
   ...stayFields,
@@ -25,31 +28,36 @@ const schema = z.object({
 
 serve(schema, async (body, req) => {
   await rateLimit(['create-booking', clientIp(req)], 15, 3600)
-  if (!paymentsReady()) throw new HttpError(503, 'not_open', "Online booking isn't open yet. Please check back soon.")
+  const online = paymentsReady()
+  // Reserving costs nothing and blocks a whole day, so it's limited more tightly.
+  if (!online) await rateLimit(['reserve', clientIp(req)], 5, 86_400)
   const { option, coupon, stay, discount, total } = await priceStay(body, req)
   if (total !== body.expected_total) throw new HttpError(409, 'price_changed', 'The price has just changed. Please check the new total.')
 
   if (body.replaces) {
     const old = await orderOrFail(body.replaces).catch(() => null)
-    if (old?.status === 'held' && (await release(old)).status === 'paid') {
+    if (old && ['held', 'requested'].includes(old.status) && (await release(old)).status === 'paid') {
       throw new HttpError(409, 'already_paid', 'You have already paid for this booking.')
     }
   }
 
-  const feeds = await airbnbFeeds(true)
-  const blocks = feeds.ok ? airbnbBlocks(feeds.feeds, option.listing, option.is_home) : null
-  if (!blocks) throw new HttpError(503, 'calendar_down', "We can't check the calendar right now. Please try again in a few minutes.")
   const gone = new HttpError(409, 'dates_taken', 'Someone has just booked these dates. Please choose others.')
-  if (blocks.some((r) => r.start < body.check_out && r.end > body.check_in)) throw gone
+  if (await airbnbTaken(option, body)) throw gone
 
   const { data: id, error } = await db.rpc('hold_stay', {
     p_option: option.id, p_check_in: body.check_in, p_check_out: body.check_out, p_adults: body.adults, p_children: body.children,
     p_name: body.name.replace(/\s+/g, ' '), p_phone: body.phone, p_email: body.email, p_coupon: coupon?.id ?? null,
-    p_stay_amount: stay, p_discount_amount: discount, p_minutes: HOLD_MINUTES,
+    p_stay_amount: stay, p_discount_amount: discount, p_minutes: online ? HOLD_MINUTES : REQUEST_MINUTES,
   })
   if (error?.code === 'WC001') throw new HttpError(400, 'used_up', 'This code has been fully used.')
   if (error) throw new Error(error.message)
   if (!id) throw gone
+
+  if (!online) {
+    must(await db.from('stay_orders').update({ status: 'requested' }).eq('id', id).select('id'))
+    later(tellHost(`🛎️ **New reservation, waiting for payment**\n${summary(await orderOrFail(id))}\n${rupees(total)} to collect${coupon ? `, with ${coupon.code} (${rupees(discount)} off)` : ''}\nThe dates are held for 24 hours. Contact details and "Mark as paid": https://host.worlicottage.com (Website tab)`))
+    return { order_id: id, pay_url: null }
+  }
 
   // Back to the site the guest came from: serve() only answers sites on its list, and Razorpay needs a full address.
   const origin = req.headers.get('origin')
