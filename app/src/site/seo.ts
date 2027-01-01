@@ -10,6 +10,10 @@ export const DESCRIPTION =
   'Farm stay on a working dairy farm in Sidlakona, 100 km from Bangalore. Book a room or the whole ' +
   '5-bedroom home for up to 15 guests. Pets welcome.'
 
+/** The cover photo fills the top of the page and is cropped at the sides, so its width follows the screen's height too. */
+export const HERO_SRCSET = '/img/site/cover-1100.webp 1100w, /img/site/cover-2200.webp 2200w'
+export const HERO_SIZES = 'max(100vw, 190vh)'
+
 const image = { url: `${SITE_URL}/img/cottages.jpg`, width: 1100, height: 501,
   alt: "Worli Cottage's tiled A-frame roofs and lawn, with palms and a thatched hut" }
 
@@ -38,7 +42,7 @@ export function headTags(): string {
     `<meta name="description" content="${esc(DESCRIPTION)}" />`,
     `<link rel="canonical" href="${SITE_URL}/" />`,
     `<meta name="robots" content="index, follow, max-image-preview:large" />`,
-    `<meta name="theme-color" content="#a4473b" />`,
+    `<meta name="theme-color" content="#1c130e" />`,
     `<meta property="og:type" content="website" />`,
     `<meta property="og:site_name" content="Worli Cottage" />`,
     `<meta property="og:locale" content="en_IN" />`,
@@ -53,7 +57,7 @@ export function headTags(): string {
     `<meta name="twitter:title" content="${esc(TITLE)}" />`,
     `<meta name="twitter:description" content="${esc(DESCRIPTION)}" />`,
     `<meta name="twitter:image" content="${image.url}" />`,
-    `<link rel="preload" as="image" href="/img/cottages.jpg" fetchpriority="high" />`,
+    `<link rel="preload" as="image" href="/img/site/cover-2200.webp" imagesrcset="${HERO_SRCSET}" imagesizes="${HERO_SIZES}" fetchpriority="high" />`,
     `<script type="application/ld+json">${JSON.stringify(structuredData).replace(/</g, '\\u003c')}</script>`,
   ].join('\n    ')
 }

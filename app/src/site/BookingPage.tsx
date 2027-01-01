@@ -58,6 +58,7 @@ function Status({ id }: { id: string }) {
 
   return <>
     <div className="s-head" role="status">
+      {order.status === 'paid' && <svg className="s-seal" viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="29" pathLength="1" /><path d="M20 33l8 8 16-18" pathLength="1" /></svg>}
       <Title text={say[0]} />
       <p className="lede">{say[1]}</p>
     </div>

@@ -28,7 +28,8 @@ try {
   const { default: SiteApp } = await vite.ssrLoadModule('/src/site/SiteApp.tsx')
   // Same tree as App.tsx renders in site mode, so the browser's first render matches.
   const html = renderToString(createElement(Suspense, { fallback: null }, createElement(SiteApp)))
-  if (!html.includes('Wake up on a working dairy farm')) throw new Error('Prerender produced no page text')
+  // The headline is split into styled parts, so look at the text without its tags.
+  if (!html.replace(/<[^>]*>/g, '').includes('Wake up on a working dairy farm')) throw new Error('Prerender produced no page text')
 
   const file = join(root, 'dist/site/index.html')
   const page = readFileSync(file, 'utf8')
