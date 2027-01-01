@@ -42,7 +42,7 @@ export function headTags(): string {
     `<meta name="description" content="${esc(DESCRIPTION)}" />`,
     `<link rel="canonical" href="${SITE_URL}/" />`,
     `<meta name="robots" content="index, follow, max-image-preview:large" />`,
-    `<meta name="theme-color" content="#1c130e" />`,
+    `<meta name="theme-color" content="#a4473b" />`,
     `<meta property="og:type" content="website" />`,
     `<meta property="og:site_name" content="Worli Cottage" />`,
     `<meta property="og:locale" content="en_IN" />`,
