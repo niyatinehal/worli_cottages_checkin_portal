@@ -267,16 +267,6 @@ html:has(.t-dialog[open]){overflow:hidden}
 @keyframes t-step{from{opacity:0;transform:scale(.88)}}
 @keyframes t-pan{from{object-position:0 50%;transform:scale(1.08)}}
 
-/* Doors on the booking form */
-.s-doorway{position:relative;display:flex;flex-direction:column;gap:28px}
-.s-doors{position:absolute;inset:-8px;z-index:3;pointer-events:none;display:grid;grid-template-columns:1fr 1fr;perspective:1800px;overflow:hidden}
-.s-doors i{--knob:calc(100% - 34px);border:10px solid #5c3019;outline:2px solid #c98a50;outline-offset:-20px;background:radial-gradient(circle at var(--knob) min(50%,240px),#f4c27e 0 7px,#8a5426 8px 11px,transparent 12px),repeating-linear-gradient(90deg,#7a4324 0 46px,#6b3a1f 46px 48px);transform-origin:left}
-.s-doors i:last-child{--knob:34px;transform-origin:right}
-.s-doors.opening i{animation:s-open-l 1.5s .15s cubic-bezier(.6,0,.3,1) forwards}
-.s-doors.opening i:last-child{animation-name:s-open-r}
-@keyframes s-open-l{80%{opacity:1}to{transform:rotateY(-105deg);opacity:0}}
-@keyframes s-open-r{80%{opacity:1}to{transform:rotateY(105deg);opacity:0}}
-
 /* Booking confirmed */
 .s-seal{width:84px;height:84px;fill:none;stroke:var(--oxide);stroke-width:3.5;stroke-linecap:round;stroke-linejoin:round}
 .s-seal *{stroke-dasharray:1;animation:s-draw .9s ease-out backwards}
@@ -295,6 +285,6 @@ html:has(.t-dialog[open]){overflow:hidden}
   .t-frame.tall{height:42vh;min-height:220px}
 }
 @media (prefers-reduced-motion:reduce){
-  .s-hero .s-arrive,.s-doors{display:none}
+  .s-hero .s-arrive{display:none}
   .s-hero>img:first-child,.t-spot i,.t-dialog[open],.t-frame,.t-frame.wide img,.s-seal *{animation:none}
 }

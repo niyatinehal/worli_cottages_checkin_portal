@@ -2,7 +2,6 @@ import { useCallback, useEffect, useState } from 'react'
 import { callFunction } from '../lib/api'
 import { todayIST } from '../lib/dates'
 import { Booking } from './Booking'
-import { Doors } from './Doors'
 import { Gift } from './Gift'
 import { Photo } from './Photo'
 import { HERO_SIZES, HERO_SRCSET } from './seo'
@@ -176,7 +175,7 @@ export default function SiteApp() {
             <p className="lede">Choose your days, see the full price and book here.</p>
           </div>
           {!mounted || load.state === 'loading' ? <><p className="hint" role="status">Loading availability…</p><div className="cal cal-placeholder" aria-hidden="true" /></>
-            : open ? <Doors><Booking data={load.data} today={today} code={code ?? codeInLink()} onCode={setCode} onStale={loadDates} /></Doors>
+            : open ? <Booking data={load.data} today={today} code={code ?? codeInLink()} onCode={setCode} onStale={loadDates} />
               : <div className="note" role="status">{load.state === 'ready' && load.data.live
                 ? <><strong>Online booking opens soon.</strong><span>Please check back in a little while.</span></>
                 : <><strong>We can't check our calendar right now.</strong><span>Please try again in a few minutes. <button type="button" className="linkbtn" onClick={() => { setLoad({ state: 'loading' }); void loadDates() }}>Try again</button></span></>}</div>}
