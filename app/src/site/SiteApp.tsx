@@ -20,7 +20,7 @@ const faqs: [string, string][] = [
   ['How far is Worli Cottage from Bangalore?',
     "About 100 km. We're in Sidlakona, Karnataka, an easy weekend drive from the city. We share exact directions after you book."],
   ['Can we book a single room, or only the whole home?',
-    'Both. Book the whole 5-bedroom home for up to 15 guests, or a single room if it\'s just the two of you.'],
+    'Both. Book the whole 5-bedroom home for up to 15 guests, or any of the five rooms on its own.'],
   ['Is it really a working farm?',
     'Yes. The cottage sits within Worli Dairy, a working dairy farm. Guests can join the morning rounds and meet the cows and calves.'],
   ['Do you serve breakfast?',

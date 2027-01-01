@@ -12,7 +12,7 @@ export const places: Place[] = [
   { id: 'living', name: 'The living room', area: 'Inside', text: 'Sofas and bookshelves, open to the breakfast counter.', alt: 'The living room, open to the breakfast counter under a pitched roof', shape: 'wide' },
   { id: 'lounge', name: 'The TV corner', area: 'Inside', text: 'Tall windows, a big rug and the TV.', alt: 'The TV corner with bookshelves and tall windows', shape: 'wide' },
   { id: 'dining', name: 'Long table dining', area: 'Inside', text: 'One long wooden table, next to the kitchen.', alt: 'A long wooden dining table next to the kitchen', shape: 'wide' },
-  { id: 'bedroom', name: 'The bedrooms', area: 'Inside', text: 'A king bed under a sloping tiled roof. There are five bedrooms.', alt: 'A double bed under a sloping tiled roof, with large windows', shape: 'tall' },
+  { id: 'bedroom', name: 'The bedrooms', area: 'Inside', text: 'A king bed under a sloping tiled roof. Book one of the five, or all of them.', alt: 'A double bed under a sloping tiled roof, with large windows', shape: 'tall' },
   { id: 'bathroom', name: 'The bathrooms', area: 'Inside', text: 'Green walls and a dark stone basin. There are six bathrooms.', alt: 'A bathroom with green walls and a dark stone basin', shape: 'tall' },
   { id: 'courtyard', name: 'The courtyard', area: 'Outside', text: 'Red floors, white walls and open sky.', alt: 'The red-floored courtyard with a motorcycle on the wall', shape: 'wide' },
   { id: 'hut', name: 'The thatched hut', area: 'Outside', text: 'A thatched hut under the trees in the garden.', alt: 'A thatched hut in the garden', shape: 'wide' },

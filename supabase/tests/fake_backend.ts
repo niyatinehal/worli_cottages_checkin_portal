@@ -8,6 +8,8 @@ import { PGlite } from 'npm:@electric-sql/pglite@0.3'
 
 const root = new URL('../', import.meta.url)
 export const HOME = '1830361434294852387'
+// Room 1 is on sale in the tests. FAKE_ROOMS=5 sells all five, for looking around.
+const ROOMS = ['111111', '222222', '333333', '444444', '555555'].slice(0, Number(Deno.env.get('FAKE_ROOMS') ?? 1))
 const HOST = '00000000-0000-4000-8000-00000000000a'
 export const PORT = Number(Deno.env.get('FAKE_PORT') ?? 54399)
 
@@ -145,7 +147,7 @@ globalThis.fetch = async (input, init) => {
 for (const [k, v] of Object.entries({
   SUPABASE_URL: 'http://supabase.test', SERVICE_ROLE_KEY: 'fake', GUEST_TOKEN_SECRET: 'fake-guest-secret-fake-guest-secret',
   RAZORPAY_API_URL: 'http://razorpay.test', RAZORPAY_KEY_ID: 'rzp_test_fake', RAZORPAY_KEY_SECRET: 'fake', RAZORPAY_WEBHOOK_SECRET: 'fake-webhook',
-  DISCORD_WEBHOOK_URL: 'https://discord.test/hook', AIRBNB_ICAL_URL: `${HOME}=https://ical.test/${HOME},111111=https://ical.test/111111`,
+  DISCORD_WEBHOOK_URL: 'https://discord.test/hook', AIRBNB_ICAL_URL: [HOME, ...ROOMS].map((l) => `${l}=https://ical.test/${l}`).join(','),
 })) Deno.env.set(k, v)
 
 type Handler = (req: Request) => Response | Promise<Response>
@@ -159,10 +161,10 @@ for (const name of ['availability', 'site-coupon', 'quote', 'create-booking', 'b
 Object.defineProperty(Deno, 'serve', { configurable: true, value: realServe })
 export const run = async (name: string, req: Request) => await handlers[name](req)
 
-/** Test prices: the whole home, and Room 1 with its own calendar. */
+/** Test prices: the whole home, and each room on sale with its own calendar. */
 await sql(`insert into auth.users values ('${HOST}', 'host@example.com'); insert into public.hosts (id, name, email) values ('${HOST}', 'Test Host', 'host@example.com');
   update public.stay_options set weekday_price = 1000, weekend_price = 1500, cleaning_fee = 200, active = true where is_home;
-  update public.stay_options set weekday_price = 300, weekend_price = 400, listing = '111111', active = true where name = 'Room 1';
+  ${ROOMS.map((l, i) => `update public.stay_options set weekday_price = 300, weekend_price = 400, listing = '${l}', active = true where name = 'Room ${i + 1}';`).join('\n  ')}
   insert into public.coupons (code, label, discount_percent, on_site) values ('TEST30', 'Test coupon', 30, true), ('TEST@20', 'Test with @', 20, false); select 1`)
 
 /** Without its keys, guests reserve and the host arranges payment. */
