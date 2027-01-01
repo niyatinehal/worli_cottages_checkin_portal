@@ -3,20 +3,15 @@ import { callFunction } from '../lib/api'
 import { todayIST } from '../lib/dates'
 import { Booking } from './Booking'
 import { Gift } from './Gift'
+import { Photo } from './Photo'
+import { HERO_SIZES, HERO_SRCSET } from './seo'
 import { type Availability, codeInLink, CONTACT, useMounted } from './stay'
+import { Explore, places, Tour } from './Tour'
 import './site.css'
 
-// [file, caption, alt, width, height]: sizes stop the page jumping while photos load.
-const gallery: [string, string, string, number, number][] = [
-  ['hall', 'The main hall', 'The main hall with chandeliers and high ceilings', 501, 1100],
-  ['dining', 'Long table dining', 'A long teak dining table', 1100, 500],
-  ['bedroom', 'Bedrooms under a tiled roof', 'A bedroom under a sloping tiled roof', 500, 1100],
-  ['courtyard', 'The courtyard', 'Courtyard wall with a motorcycle mural', 1100, 500],
-  ['hut', 'The thatched hut', 'A thatched hut in the garden', 1100, 501],
-  ['grounds', 'Room to roam', 'Open grounds with trees', 1100, 501],
-  ['gate', 'The front gate', 'The front gate of the farm', 1100, 500],
-  ['cat', 'The resident cat', 'A tabby cat lounging', 501, 1100],
-]
+// Where each photo sits is set by .g-<id> in site.css.
+const gallery = ['hall', 'dining', 'bedroom', 'living', 'bathroom', 'courtyard', 'path', 'firepit', 'cat', 'hut', 'gate', 'lounge']
+  .map((id) => places.find((p) => p.id === id)!)
 
 const facts = [['5', 'bedrooms'], ['5', 'king beds'], ['6', 'bathrooms'], ['15', 'guests']]
 
@@ -24,7 +19,7 @@ const faqs: [string, string][] = [
   ['How far is Worli Cottage from Bangalore?',
     "About 100 km. We're in Sidlakona, Karnataka, an easy weekend drive from the city. We share exact directions after you book."],
   ['Can we book a single room, or only the whole home?',
-    'Both. Book the whole 5-bedroom home for up to 15 guests, or a single room if it\'s just the two of you.'],
+    'Both. Book the whole 5-bedroom home for up to 15 guests, or any of the five rooms on its own.'],
   ['Is it really a working farm?',
     'Yes. The cottage sits within Worli Dairy, a working dairy farm. Guests can join the morning rounds and meet the cows and calves.'],
   ['Do you serve breakfast?',
@@ -38,8 +33,14 @@ const faqs: [string, string][] = [
     "Yes. We welcome chefs, facilitators, artists and small communities. Get in touch and tell us what you have in mind."],
 ]
 
-const amenities = ['Full kitchen', 'Wi-Fi', 'Air conditioning', 'Washing machine & dryer', 'TV', 'Pets welcome',
-  'Courtyard, lawns & outdoor seating', 'Farm-to-table breakfast']
+const amenities: [string, string][] = [['🍳', 'Full kitchen'], ['📶', 'Wi-Fi'], ['❄️', 'Air conditioning'], ['🧺', 'Washing machine & dryer'],
+  ['📺', 'TV'], ['🐾', 'Pets welcome'], ['🌳', 'Courtyard, lawns & outdoor seating'], ['🥛', 'Farm-to-table breakfast']]
+
+const steps: [string, string][] = [
+  ['Pick your dates', 'Choose the whole home or a single room, then tap your days on the calendar.'],
+  ['See your full price', 'Add a coupon if you have one. The total updates before you book.'],
+  ['Book your stay', "Enter your details here. Your booking is confirmed once you've paid."],
+]
 
 type SiteCoupon = { code: string; discount_percent: number }
 type Load = { state: 'loading' } | { state: 'ready'; data: Availability } | { state: 'failed' }
@@ -54,6 +55,8 @@ export default function SiteApp() {
   // The page is written into the HTML at build time, when "today" is a different day. The calendar
   // depends on today, so it only appears once the page is running in the visitor's browser.
   const mounted = useMounted()
+  // The place open in the tour.
+  const [place, setPlace] = useState<string | null>(null)
 
   const loadDates = useCallback(() => callFunction<Availability>('availability', {})
     .then((data) => setLoad({ state: 'ready', data }))
@@ -71,6 +74,7 @@ export default function SiteApp() {
       <header className="s-top wrap">
         <a className="s-brand" href="#top">Worli Cottage</a>
         <nav aria-label="Sections">
+          <a href="#explore">Look around</a>
           <a href="#stay">The stay</a>
           <a href="#farm">The farm</a>
           <a href="#dates">Dates</a>
@@ -81,14 +85,18 @@ export default function SiteApp() {
 
       <main id="main">
         <section className="s-hero" id="top">
-          <img src="/img/cottages.jpg" alt="Worli Cottage's tiled A-frame roofs and lawn, with palms and a thatched hut"
-            width={1100} height={501} fetchPriority="high" />
+          <img src="/img/site/cover-2200.webp" srcSet={HERO_SRCSET} sizes={HERO_SIZES}
+            alt="Worli Cottage's tiled A-frame roofs and lawn, with palms and a fire pit" width={2200} height={1002} fetchPriority="high" />
+          {/* The arrival: through the gate and up the path, then the cottage. Plays once and is skipped for reduced motion. */}
+          <img className="s-arrive s-arrive-path" src="/img/site/arrive-path-1600.webp" alt="" width={1600} height={996} />
+          <img className="s-arrive s-arrive-gate" src="/img/site/gate-1400.webp" alt="" width={1400} height={636} />
           <div className="s-hero-text wrap">
             <p className="eyebrow s-eyebrow">Farm stay near Bangalore · Sidlakona, Karnataka</p>
-            <h1>Wake up on a working dairy farm.</h1>
+            <h1><small>Wake up on a</small> <b>working</b> <span>dairy farm.</span></h1>
             <p className="s-hero-lede">A farm stay with five bedrooms, a courtyard, open lawns and breakfast made with milk from our own herd. Book a single room, or the whole home for up to 15.</p>
             <div className="s-cta">
               <a className="btn btn-primary" href="#dates">Check dates</a>
+              <a className="btn s-btn-light" href="#explore">Look around</a>
               {coupon && <a className="btn s-btn-light" href="#coupon">🎁 Get your coupon</a>}
             </div>
           </div>
@@ -99,11 +107,20 @@ export default function SiteApp() {
           <li><b>1</b><span>working dairy farm</span></li>
         </ul>
 
+        <section className="s-section wrap" id="explore" aria-labelledby="explore-h">
+          <div className="s-head">
+            <p className="eyebrow">Look around</p>
+            <h2 id="explore-h" className="s-h2">Walk around <span>before you book</span></h2>
+            <p className="lede">Tap a spot to go there, then wander from place to place.<span className="t-drag"> Drag the photo sideways to see more.</span></p>
+          </div>
+          <Explore onOpen={setPlace} />
+        </section>
+
         {coupon && (
           <section className="s-section wrap" id="coupon" aria-labelledby="coupon-h">
             <div className="s-head">
               <p className="eyebrow">A gift for you</p>
-              <h2 id="coupon-h" className="s-h2">Scratch to get your coupon</h2>
+              <h2 id="coupon-h" className="s-h2">Scratch to get <span>your coupon</span></h2>
               <p className="lede">Reveal your discount, choose your dates and see your new price before you pay.</p>
             </div>
             <Gift heading="h3" code={coupon.code} percent={coupon.discount_percent} href="#dates" onReveal={() => setCode(coupon.code)} />
@@ -113,19 +130,19 @@ export default function SiteApp() {
         <section className="s-section wrap" id="stay" aria-labelledby="stay-h">
           <div className="s-head">
             <p className="eyebrow">The stay</p>
-            <h2 id="stay-h" className="s-h2">A room for two, or the whole place</h2>
+            <h2 id="stay-h" className="s-h2">A room for two, <span>or the whole place</span></h2>
             <p className="lede">Come as a couple and take one of our five rooms, or book the whole home and have the rooms, hall, kitchen, courtyard and lawns to yourselves. The whole home suits family weekends, friends' getaways, birthdays and small team offsites.</p>
           </div>
           <div className="s-gallery">
-            {gallery.map(([file, caption, alt, width, height]) => (
-              <figure key={file} className={`g-${file}`}>
-                <img src={`/img/${file}.jpg`} alt={alt} width={width} height={height} loading="lazy" />
-                <figcaption>{caption}</figcaption>
+            {gallery.map(({ id, name, alt, shape }) => (
+              <figure key={id} className={`g-${id}`}>
+                <Photo name={id} alt={alt} shape={shape} sizes={shape === 'wide' ? '(max-width:900px) 100vw, 600px' : '(max-width:900px) 50vw, 300px'} />
+                <figcaption><button type="button" onClick={() => setPlace(id)}><span className="sr-only">Look at </span>{name}</button></figcaption>
               </figure>
             ))}
           </div>
           <ul className="s-amen" aria-label="Amenities">
-            {amenities.map((a) => <li key={a}><span className="tick" aria-hidden="true">✓</span>{a}</li>)}
+            {amenities.map(([icon, a]) => <li key={a}><span className="s-icon" aria-hidden="true">{icon}</span>{a}</li>)}
           </ul>
         </section>
 
@@ -133,19 +150,28 @@ export default function SiteApp() {
           <div className="wrap s-split">
             <div className="s-head">
               <p className="eyebrow">The farm</p>
-              <h2 id="farm-h" className="s-h2">A real dairy, right outside your door</h2>
+              <h2 id="farm-h" className="s-h2">A real dairy, <span>right outside your door</span></h2>
               <p className="lede">The cottage sits within Worli Dairy, a working dairy farm. Mornings start with the herd. Join the rounds, meet the cows and calves, and sit down to a farm-to-table breakfast made with fresh milk, curd and butter from the farm.</p>
               <p className="lede">Kids love it. Grown-ups tend to love it more.</p>
             </div>
-            <img className="s-farm-img" src="/img/grounds.jpg" alt="The farm's open grounds under tall trees"
-              width={1100} height={501} loading="lazy" />
+            <Photo className="s-farm-img" name="grounds" alt="The farm's open grounds under tall trees" sizes="(max-width:900px) 180vw, 900px" />
           </div>
+        </section>
+
+        <section className="s-section wrap" id="how" aria-labelledby="how-h">
+          <div className="s-head">
+            <p className="eyebrow">How it works</p>
+            <h2 id="how-h" className="s-h2">3 steps. <span>That's it.</span></h2>
+          </div>
+          <ol className="s-steps">
+            {steps.map(([title, text]) => <li key={title}><div><h3>{title}</h3><p>{text}</p></div></li>)}
+          </ol>
         </section>
 
         <section className="s-section wrap" id="dates" aria-labelledby="dates-h">
           <div className="s-head">
             <p className="eyebrow">Availability</p>
-            <h2 id="dates-h" className="s-h2">Pick your dates</h2>
+            <h2 id="dates-h" className="s-h2">Pick <span>your dates</span></h2>
             <p className="lede">Choose your days, see the full price and book here.</p>
           </div>
           {!mounted || load.state === 'loading' ? <><p className="hint" role="status">Loading availability…</p><div className="cal cal-placeholder" aria-hidden="true" /></>
@@ -156,9 +182,10 @@ export default function SiteApp() {
         </section>
 
         <section className="s-section s-gather" id="gather" aria-labelledby="gather-h">
-          <div className="wrap s-head">
+          <div className="wrap s-split">
+            <div className="s-head">
             <p className="eyebrow">Gatherings</p>
-            <h2 id="gather-h" className="s-h2">Host something at Worli</h2>
+            <h2 id="gather-h" className="s-h2">Host something <span>at Worli</span></h2>
             <p className="lede">We're opening the farm to chefs, potters, yoga teachers, musicians, gardeners, photographers and small communities from in and around Bangalore. Bring an idea for a workshop, a long-table dinner, an evening or a weekend retreat. We bring the space, the stay, the food and the logistics.</p>
             <div className="s-cta">
               {CONTACT.whatsapp && <a className="btn btn-primary" href={`https://wa.me/${CONTACT.whatsapp}?text=${encodeURIComponent("Hi! I'd like to host something at Worli Cottage.")}`} target="_blank" rel="noopener">Message us on WhatsApp</a>}
@@ -166,13 +193,15 @@ export default function SiteApp() {
               {CONTACT.instagram && <a className="btn btn-line" href={`https://instagram.com/${CONTACT.instagram}`} target="_blank" rel="noopener">@{CONTACT.instagram}</a>}
             </div>
           </div>
+            <Photo className="s-farm-img" name="exterior" alt="The cottage and its lawn on a bright day" sizes="(max-width:900px) 180vw, 900px" />
+          </div>
         </section>
 
         <section className="s-section wrap" id="where" aria-labelledby="where-h">
           <div className="s-split">
             <div className="s-head">
               <p className="eyebrow">Getting here</p>
-              <h2 id="where-h" className="s-h2">Sidlakona, about 100 km from Bangalore</h2>
+              <h2 id="where-h" className="s-h2">Sidlakona, <span>about 100 km from Bangalore</span></h2>
               <p className="lede">An easy weekend drive. Leave early to beat the city traffic and you'll be at the farm by breakfast. We share exact directions after you book.</p>
             </div>
             <ul className="s-good">
@@ -187,7 +216,7 @@ export default function SiteApp() {
         <section className="s-section wrap" id="faq" aria-labelledby="faq-h">
           <div className="s-head">
             <p className="eyebrow">Questions</p>
-            <h2 id="faq-h" className="s-h2">Questions guests ask</h2>
+            <h2 id="faq-h" className="s-h2">Questions <span>guests ask</span></h2>
           </div>
           <div className="s-faq">
             {faqs.map(([q, a]) => (
@@ -199,6 +228,7 @@ export default function SiteApp() {
           </div>
         </section>
       </main>
+      <Tour at={place} onMove={setPlace} onClose={() => setPlace(null)} />
 
       <footer className="s-foot wrap">
         <span>© Worli Cottage, Sidlakona</span>
